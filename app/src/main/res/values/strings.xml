@@ -1,0 +1,295 @@
+<resources>
+    <string name="app_name">RSS</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_cancel">Cancel</string>
+
+    <!-- Common -->
+    <string name="common_ok">OK</string>
+    <string name="common_call">Call</string>
+    <string name="hintkey_star">*</string>
+    <string name="hintkey_pound">#</string>
+    <string name="hintkey_down">Down</string>
+    <string name="hint_adjust">Adjust</string>
+
+    <!-- Filter bar -->
+    <string name="filter_state">State: %1$s</string>
+    <string name="filter_source">Source: %1$s</string>
+
+    <!-- Timeline -->
+    <string name="timeline_filter_unread">Unread</string>
+    <string name="timeline_filter_all">All</string>
+    <string name="timeline_filter_starred">Starred</string>
+    <string name="timeline_filter_saved_offline">Saved Offline</string>
+    <plurals name="timeline_unread">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <plurals name="timeline_all">
+        <item quantity="one">%d article</item>
+        <item quantity="other">%d articles</item>
+    </plurals>
+    <plurals name="timeline_starred">
+        <item quantity="one">%d starred</item>
+        <item quantity="other">%d starred</item>
+    </plurals>
+    <plurals name="timeline_saved">
+        <item quantity="one">%d saved</item>
+        <item quantity="other">%d saved</item>
+    </plurals>
+    <plurals name="timeline_failing_feeds">
+        <item quantity="one">%d feed failing</item>
+        <item quantity="other">%d feeds failing</item>
+    </plurals>
+    <string name="timeline_failing_feed_detail">%1$s: %2$s</string>
+    <string name="timeline_empty_no_feeds">No feeds yet · Add a feed from More</string>
+    <string name="timeline_empty_no_articles">No articles here yet</string>
+    <string name="timeline_empty_saved_offline">No saved articles offline</string>
+    <string name="timeline_refreshing">Refreshing…</string>
+    <string name="timeline_refresh_summary">%1$s · %2$s</string>
+    <plurals name="timeline_new">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <plurals name="timeline_failed">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
+    <string name="timeline_hint_list">List</string>
+    <string name="timeline_hint_refresh">Refresh</string>
+    <string name="timeline_hint_more">More</string>
+
+    <!-- Common (shared actions and labels) -->
+    <string name="common_search">Search</string>
+    <string name="common_rename">Rename</string>
+    <string name="common_save">Save</string>
+    <string name="common_mark_all_read">Mark all read</string>
+    <string name="common_import_opml">Import OPML</string>
+    <string name="common_export_opml">Export OPML</string>
+
+    <!-- Screen titles -->
+    <string name="title_more">More</string>
+    <string name="title_timeline">RSS</string>
+    <string name="common_add_feed">Add feed</string>
+    <string name="title_source">Source</string>
+    <string name="common_feeds">Feeds</string>
+    <string name="common_folders">Folders</string>
+    <string name="common_settings">Settings</string>
+
+    <!-- More -->
+    <string name="more_undo_mark_all_read">Undo mark all read</string>
+
+    <!-- Add feed -->
+    <string name="addfeed_search_or_url_label">"Search or URL: "</string>
+    <string name="addfeed_hint_search">Search</string>
+    <string name="addfeed_hint_results">Results</string>
+    <string name="addfeed_searching">Searching…</string>
+    <string name="addfeed_no_results">No feeds found for %1$s</string>
+    <string name="addfeed_search_unavailable">Search unavailable · OK to retry</string>
+    <string name="addfeed_subscribed">Subscribed</string>
+    <string name="addfeed_readers">%1$s readers</string>
+    <string name="addfeed_subtitle_pair">%1$s · %2$s</string>
+    <string name="addfeed_shared_url_invalid">Share one HTTPS feed URL to add it.</string>
+    <string name="addfeed_shared_url_ambiguous">Share only one feed URL at a time.</string>
+
+    <!-- Feeds -->
+    <string name="feeds_unfiled">Unfiled</string>
+    <string name="feeds_empty">No feeds yet</string>
+    <string name="feeds_failing">Failing</string>
+
+    <!-- Feed detail -->
+    <string name="feeddetail_header_fallback">Feed</string>
+    <string name="feeddetail_folder">Folder: %1$s</string>
+    <string name="feeddetail_none">None</string>
+    <string name="feeddetail_name">Name: %1$s</string>
+    <string name="feeddetail_refresh_now">Refresh now</string>
+    <string name="feeddetail_unsubscribe">Unsubscribe</string>
+    <string name="feeddetail_unsubscribe_title">Unsubscribe from %1$s?</string>
+    <string name="feeddetail_unsubscribe_message">Articles from this feed leave your timeline.</string>
+    <string name="feeddetail_title_fallback">this feed</string>
+
+    <!-- Feed preview -->
+    <string name="title_feed_preview">Feed preview</string>
+    <string name="preview_loading">Loading…</string>
+    <string name="preview_unreachable">Couldn\'t reach feed</string>
+    <plurals name="preview_article_count">
+        <item quantity="one">%d article</item>
+        <item quantity="other">%d articles</item>
+    </plurals>
+    <string name="preview_subscribe">Subscribe</string>
+    <string name="preview_open_feed">Open feed</string>
+    <string name="preview_open_website">Open website</string>
+    <string name="preview_share_feed">Share feed</string>
+
+    <!-- Folders -->
+    <string name="folders_name_label">"Name: "</string>
+    <string name="folders_empty">No folders yet</string>
+    <string name="folders_hint_add">Add</string>
+    <string name="folders_hint_list">List</string>
+    <string name="common_delete">Delete</string>
+    <string name="folders_delete_title">Delete folder %1$s?</string>
+    <string name="folders_delete_message">Feeds inside it move to Unfiled.</string>
+
+    <!-- Search -->
+    <string name="title_search">Search</string>
+    <string name="search_label">"Search: "</string>
+    <string name="search_hint_results">Results</string>
+    <string name="search_no_results">No matching articles</string>
+
+    <!-- Links -->
+    <string name="title_links">Links</string>
+    <string name="links_empty">No links in this article</string>
+    <plurals name="links_found">
+        <item quantity="one">%d found</item>
+        <item quantity="other">%d found</item>
+    </plurals>
+
+    <!-- Article actions -->
+    <string name="common_actions">Actions</string>
+    <string name="actions_star">Star</string>
+    <string name="actions_unstar">Unstar</string>
+    <string name="actions_share">Share</string>
+    <string name="actions_share_chooser">Share article</string>
+    <string name="actions_open_in_browser">Open in browser</string>
+    <string name="actions_mark_unread">Mark unread</string>
+    <string name="actions_saving">Saving…</string>
+    <string name="actions_remove_offline">Remove offline</string>
+    <string name="actions_save_offline">Save offline</string>
+    <string name="actions_retry_images">Retry missing images (%1$d)</string>
+    <string name="actions_links_count">Links (%1$d)</string>
+    <string name="actions_extracting">Extracting…</string>
+    <string name="actions_extract_full_text">Extract full text</string>
+
+    <!-- Settings -->
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
+    <string name="settings_style_default">Default</string>
+    <string name="settings_style_compact">Compact</string>
+    <string name="settings_theme">Theme: %1$s</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_hint_bar">Hint bar: %1$s</string>
+    <string name="settings_refresh">Refresh: %1$d min</string>
+    <string name="settings_wifi_only">Wi-Fi only: %1$s</string>
+    <string name="settings_notifications">Notifications: %1$s</string>
+    <string name="settings_images">Images: %1$s</string>
+    <string name="settings_keep_articles">Keep articles: %1$d</string>
+    <string name="settings_cache">Cache: %1$d MB · OK to clear</string>
+    <string name="settings_reader_text_size">Reader text size: %1$s</string>
+    <string name="settings_reader_text_size_small">Small</string>
+    <string name="settings_reader_text_size_standard">Standard</string>
+    <string name="settings_reader_text_size_large">Large</string>
+    <string name="settings_version">RSS v%1$s</string>
+    <string name="settings_follow_family">Follow family</string>
+
+    <!-- Reader -->
+    <string name="reader_header_fallback">Reader</string>
+    <string name="reader_extracting">Extracting…</string>
+    <string name="cd_starred">Starred</string>
+    <string name="cd_unread">Unread</string>
+    <string name="reader_block_bullet">"•  "</string>
+    <string name="hintkey_left">←</string>
+    <string name="hintkey_right">→</string>
+    <string name="reader_hint_previous">Previous</string>
+    <string name="reader_hint_next">Next</string>
+    <string name="reader_hint_select">Select</string>
+    <string name="reader_hint_body">Body</string>
+    <string name="reader_speech_read_aloud">Read aloud</string>
+    <string name="reader_speech_pause">Pause</string>
+    <string name="reader_speech_resume">Resume</string>
+    <string name="reader_speech_stop">Stop</string>
+    <string name="reader_speech_initializing">Preparing speech…</string>
+    <string name="reader_speech_speaking">Speaking…</string>
+    <string name="reader_speech_paused">Paused</string>
+    <string name="reader_speech_waiting_for_article">Waiting for article text…</string>
+    <string name="reader_speech_no_readable_text">No readable text</string>
+    <string name="reader_speech_offline_voice_required">Select an offline text-to-speech voice in Android settings, then reopen this article.</string>
+    <string name="reader_speech_engine_unavailable">Text-to-speech is unavailable. Check Android text-to-speech settings.</string>
+    <string name="reader_speech_error">Speech failed. Check the Android text-to-speech engine.</string>
+
+    <!-- Source picker -->
+    <string name="source_all_feeds">All feeds</string>
+
+    <!-- Notifications -->
+    <string name="notifications_channel_name">New articles</string>
+    <string name="notifications_title">New articles</string>
+    <string name="notifications_digest_body">%1$s from %2$s</string>
+    <plurals name="notifications_digest_articles">
+        <item quantity="one">%d new article</item>
+        <item quantity="other">%d new articles</item>
+    </plurals>
+    <plurals name="notifications_digest_feeds">
+        <item quantity="one">%d feed</item>
+        <item quantity="other">%d feeds</item>
+    </plurals>
+    <!-- Relative timestamps stay compact ("5m", not "5 min ago") because they sit
+         in a dense list. The compactness is a layout decision, not a reason to
+         leave the strings untranslatable. -->
+    <string name="time_now">now</string>
+    <string name="time_minutes_short">%1$dm</string>
+    <string name="time_hours_short">%1$dh</string>
+    <string name="time_days_short">%1$dd</string>
+    <string name="time_weeks_short">%1$dw</string>
+    <string name="time_just_now">just now</string>
+    <string name="time_ago_short">%1$s ago</string>
+
+    <!-- ViewModel status messages. These live here rather than as Kotlin literals so a
+         non-English locale does not show English status text; the ViewModel emits a
+         UiText naming one of these and the Composable resolves it (see ui/UiText.kt). -->
+    <string name="status_no_unread_articles">No unread articles</string>
+    <string name="status_all_marked_read">All articles marked read</string>
+    <string name="status_read_restored">Read state restored</string>
+    <string name="status_import_failed">Import failed</string>
+    <string name="status_imported_summary">%1$s, %2$s</string>
+    <plurals name="status_imported">
+        <item quantity="one">%d imported</item>
+        <item quantity="other">%d imported</item>
+    </plurals>
+    <plurals name="status_skipped">
+        <item quantity="one">%d skipped</item>
+        <item quantity="other">%d skipped</item>
+    </plurals>
+    <string name="status_exported">Exported subscriptions</string>
+    <string name="status_export_failed">Export failed</string>
+    <string name="status_fetching">Fetching…</string>
+    <string name="status_load_feed_failed">Could not load feed</string>
+    <string name="status_refreshing">Refreshing…</string>
+    <string name="status_refresh_summary">%1$s · %2$s</string>
+    <plurals name="status_new">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <plurals name="status_failed">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
+    <string name="status_saved_offline">Saved offline</string>
+    <string name="status_saved_offline_summary">%1$s · %2$s</string>
+    <plurals name="status_images_failed">
+        <item quantity="one">%d image failed</item>
+        <item quantity="other">%d images failed</item>
+    </plurals>
+    <plurals name="status_images_missing">
+        <item quantity="one">%d image missing</item>
+        <item quantity="other">%d images missing</item>
+    </plurals>
+    <string name="status_retry_failed">Retry failed</string>
+    <string name="status_images_saved">Images saved</string>
+    <string name="status_keeping_newest">Keeping %1$d newest per feed</string>
+    <string name="status_cache_cleared">Cache cleared</string>
+
+    <!-- Settings row keys. These are the d-pad shortcut names the hint bar shows, so they
+         are user-facing copy and belong here like every other label. -->
+    <string name="settings_row_theme">Theme</string>
+    <string name="settings_row_hint_bar">Hint bar</string>
+    <string name="settings_row_refresh">Refresh</string>
+    <string name="settings_row_wifi_only">Wi-Fi only</string>
+    <string name="settings_row_notifications">Notifications</string>
+    <string name="settings_row_images">Images</string>
+    <string name="settings_row_keep_articles">Keep articles</string>
+    <string name="settings_row_cache">Cache</string>
+    <string name="settings_row_reader_text_size">Reader text size</string>
+    <string name="settings_row_rss">RSS</string>
+    <string name="settings_row_follow_family">Follow family</string>
+</resources>
