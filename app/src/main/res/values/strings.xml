@@ -132,7 +132,6 @@
 
     <!-- Search -->
     <string name="title_search">Search</string>
-    <string name="title_recent">Recent</string>
     <string name="search_label">"Search: "</string>
     <string name="search_hint_results">Results</string>
     <string name="search_no_results">No matching articles</string>
