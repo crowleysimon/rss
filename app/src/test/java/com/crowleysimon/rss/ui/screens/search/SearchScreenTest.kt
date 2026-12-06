@@ -138,6 +138,19 @@ class SearchScreenTest {
     }
 
     @Test
+    fun okFromTheQueryFieldHandsFocusToTheResultsList() {
+        // Pressing OK in the field must drop the IME and hand focus to the results
+        // list, so keypad shortcuts (* / #) work again without hunting for Down.
+        show()
+        focusTheQueryField()
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+
+        awaitNoFieldFocus()
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+    }
+
+    @Test
     fun digitKeysTypeTheirLiteralCharactersIntoTheQueryField() {
         // The mapping is pinned through the real field rather than a direct
         // call to `literalDigit`: the proof runner reverts the production

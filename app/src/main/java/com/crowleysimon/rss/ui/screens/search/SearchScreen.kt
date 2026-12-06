@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +33,7 @@ import androidx.compose.ui.input.key.type
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.ui.components.ArticleRow
 import com.crowleysimon.family.ui.components.DpadList
@@ -96,6 +99,8 @@ fun SearchScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { resultsFocus.requestFocus() }),
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(fieldFocus)
@@ -114,6 +119,12 @@ fun SearchScreen(
                                     if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
                                         viewModel.setQuery(viewModel.query.value + digit)
                                     }
+                                    return@onPreviewKeyEvent true
+                                }
+                                if (isInitialPress(event.nativeKeyEvent.repeatCount) &&
+                                    (event.key == Key.DirectionCenter || event.key == Key.Enter)
+                                ) {
+                                    resultsFocus.requestFocus()
                                     return@onPreviewKeyEvent true
                                 }
                             }
