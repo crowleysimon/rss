@@ -1,5 +1,7 @@
 package com.crowleysimon.rss.ui.screens.feeds
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,6 +10,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.testing.FakeRefresher
 import com.crowleysimon.rss.testing.MainDispatcherRule
@@ -190,5 +195,27 @@ class FeedsScreenTest {
         // spaces. Matching that exact form is what distinguishes the header
         // count from the "2" that prefixes the second feed's row.
         composeRule.onNodeWithText("  2").assertIsDisplayed()
+    }
+
+    @Test
+    fun `feed title and error line ellipsize instead of clipping`() {
+        val longTitle = "A very long feed title that should be ellipsized on narrow screens instead of clipping"
+        val longError = "A very long error message that should also be ellipsized instead of clipping"
+        runBlocking {
+            fixture.addFeed(title = longTitle, errorMessage = longError)
+        }
+        show()
+        composeRule.waitUntilAtLeastOneExists(hasText(longError), timeoutMillis = 5_000)
+
+        // Constrained single-line text must ellipsize (family §13) so it never
+        // hard-clips mid-glyph on narrow 270-320 dp viewports.
+        assertEllipsized(composeRule.onNodeWithText(numberedLabel(0, longTitle)))
+        assertEllipsized(composeRule.onNodeWithText(longError))
+    }
+
+    private fun assertEllipsized(node: SemanticsNodeInteraction) {
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(TextOverflow.Ellipsis, results.first().layoutInput.overflow)
     }
 }

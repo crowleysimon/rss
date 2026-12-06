@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
@@ -176,6 +177,7 @@ private fun FeedRow(
                     .weight(1f)
                     .numberedSemantics(entry.position, title),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (entry.feed.unreadCount > 0) {
                 Text(
@@ -191,6 +193,7 @@ private fun FeedRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
