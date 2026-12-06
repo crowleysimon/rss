@@ -4,11 +4,16 @@ import android.Manifest
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import coil3.ImageLoader
 import com.crowleysimon.family.ui.input.numberedLabel
 import com.crowleysimon.rss.R
@@ -210,5 +215,30 @@ class FeedPreviewScreenTest {
         assertEquals(1, feeds.size)
         assertEquals("https://example.com/feed", feeds.single().feedUrl)
         assertEquals("Live Title", feeds.single().title)
+    }
+
+    @Test
+    fun feedTitleAndDescriptionEllipsizeInsteadOfClipping() {
+        val longTitle = "Adafruit Industries – Makers, hackers, artists, designers and engineers!"
+        val longDescription = "A very long feed description that should be ellipsized instead of clipping mid-glyph on narrow screens"
+        show(
+            FeedPreviewArgs(
+                feedUrl = "https://example.com/rss",
+                title = longTitle,
+                description = longDescription,
+                website = "https://example.com",
+                parsed = feed(title = longTitle),
+            ),
+        )
+
+        composeRule.waitUntilAtLeastOneExists(hasText(longTitle), timeoutMillis = 5_000)
+        assertEllipsized(composeRule.onNodeWithText(longTitle))
+        assertEllipsized(composeRule.onNodeWithText(longDescription))
+    }
+
+    private fun assertEllipsized(node: SemanticsNodeInteraction) {
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(TextOverflow.Ellipsis, results.first().layoutInput.overflow)
     }
 }
