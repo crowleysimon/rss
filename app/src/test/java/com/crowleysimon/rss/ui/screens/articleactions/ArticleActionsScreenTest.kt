@@ -1,11 +1,16 @@
 package com.crowleysimon.rss.ui.screens.articleactions
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleFilter
 import com.crowleysimon.rss.testing.MainDispatcherRule
@@ -204,6 +209,22 @@ class ArticleActionsScreenTest {
         ).assertIsDisplayed()
         composeRule.onNodeWithText(fixture.str(R.string.links_empty)).assertIsDisplayed()
         composeRule.onNodeWithText(FIRST_LINK_TEXT).assertDoesNotExist()
+    }
+
+    @Test
+    fun linkTitleAndUrlEllipsizeInsteadOfClipping() {
+        val id = runBlocking { seedArticle() }
+        showLinks(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(FIRST_LINK_TEXT), timeoutMillis = 5_000)
+
+        assertEllipsized(composeRule.onNodeWithText(FIRST_LINK_TEXT))
+        assertEllipsized(composeRule.onNodeWithText(FIRST_LINK_URL))
+    }
+
+    private fun assertEllipsized(node: SemanticsNodeInteraction) {
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(TextOverflow.Ellipsis, results.first().layoutInput.overflow)
     }
 
     @Test
