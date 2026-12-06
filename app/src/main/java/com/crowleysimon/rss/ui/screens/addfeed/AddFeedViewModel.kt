@@ -147,7 +147,12 @@ class AddFeedViewModel @Inject constructor(
                         _openPreview.emit(discovered.toPreviewArgs())
                         return@launch
                     }
-                    _status.value = null
+                    // The lookup failed (an unreachable URL, or a page with no feed):
+                    // report the fetch failure instead of searching for the URL as a
+                    // keyword and then claiming there are no feeds for it.
+                    _status.value = UiText.Label(R.string.status_load_feed_failed, isError = true)
+                    _submitted.value = ""
+                    return@launch
                 }
                 val results = searchClient.search(term)
                 if (generation != searchGeneration) return@launch

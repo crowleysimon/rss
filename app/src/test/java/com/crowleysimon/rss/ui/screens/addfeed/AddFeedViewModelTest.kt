@@ -229,18 +229,23 @@ class AddFeedViewModelTest {
     }
 
     @Test
-    fun `submitting a url that fails discovery falls back to FeedSearchClient`() = runTest {
+    fun submittedUrlThatCannotBeFetchedReportsLoadFailure() = runTest {
         val client = FakeFeedSearchClient().apply {
             results = listOf(result("Recovered", "https://recovered.example/feed"))
         }
         val viewModel = viewModel(fetcher = FakeFetcher(status = 304, body = null), searchClient = client)
-        viewModel.setQuery("broken.example")
+        val url = "https://broken.example/feed"
+        viewModel.setQuery(url)
 
         viewModel.submit()
+        advanceUntilIdle()
 
-        val items = viewModel.items.first { item -> item.any { it is AddFeedItem.Result } }
-        assertEquals(listOf("broken.example"), client.queries)
-        assertEquals("Recovered", (items.single() as AddFeedItem.Result).result.title)
+        // A failed feed lookup is a fetch error, not a keyword search that ends in
+        // "No feeds found for <url>" (and not the provider's unrelated recovery).
+        assertEquals(UiText.Label(R.string.status_load_feed_failed, isError = true), viewModel.status.value)
+        assertTrue("a failed URL lookup must not fall back to a keyword search", client.queries.isEmpty())
+        assertTrue(viewModel.items.value.isEmpty())
+        assertFalse(viewModel.searching.value)
     }
 
     @Test
