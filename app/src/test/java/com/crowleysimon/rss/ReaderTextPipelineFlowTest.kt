@@ -239,6 +239,8 @@ class ReaderTextPipelineFlowTest {
         // link does not turn every visit into another request. The article is read now, so
         // the revisit has to be under the All filter or there is no row to open.
         goBack()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         openAllFilter()
         openReader(state = "All")
         composeRule.waitUntilExactlyOneExists(hasText("Teaser only."), timeoutMillis = 5_000)

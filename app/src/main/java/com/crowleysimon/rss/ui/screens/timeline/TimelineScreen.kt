@@ -13,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -59,6 +60,7 @@ fun TimelineScreen(
     val articleCount by viewModel.unreadTotal.collectAsStateWithLifecycle()
 
     var focusedField by remember { mutableStateOf<Int?>(0) }
+    var listOwnedFocus by rememberSaveable { mutableStateOf(false) }
     val filterFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
     val overrideOwner = remember { Any() }
@@ -108,6 +110,7 @@ fun TimelineScreen(
     }
     val enterList: () -> Unit = {
         focusedField = null
+        listOwnedFocus = true
         listFocus.requestFocus()
     }
 
@@ -124,7 +127,7 @@ fun TimelineScreen(
                 source.label
             },
             focusedField = focusedField,
-            onFocusedFieldChange = { focusedField = it },
+            onFocusedFieldChange = { focusedField = it; listOwnedFocus = it == null },
             onActivateField = activateField,
             onEnterList = enterList,
             focusRequester = filterFocus,
@@ -154,6 +157,7 @@ fun TimelineScreen(
                         focusedField == null
                     ) {
                         focusedField = 1
+                        listOwnedFocus = false
                         filterFocus.requestFocus()
                         true
                     } else {
@@ -262,7 +266,12 @@ fun TimelineScreen(
     }
 
     LaunchedEffect(Unit) {
-        filterFocus.requestFocus()
+        if (listOwnedFocus) {
+            focusedField = null
+            listFocus.requestFocus()
+        } else {
+            filterFocus.requestFocus()
+        }
     }
 }
 

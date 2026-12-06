@@ -258,6 +258,10 @@ class ReaderRenderingFlowTest {
     /** The All filter (the article is read by then), first row. */
     private fun openArticleUnderAll() {
         openTimeline()
+        // The timeline restores list focus on return; hand it back to the State field
+        // before cycling the filter.
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)

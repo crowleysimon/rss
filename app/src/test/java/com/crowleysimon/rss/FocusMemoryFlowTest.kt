@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.dispatchKey
@@ -197,5 +198,83 @@ class FocusMemoryFlowTest {
 
         composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("RSS").assertIsDisplayed()
+    }
+
+    @Test
+    fun timelineRestoresListFocusAfterBack() {
+        runBlocking {
+            database.clearAllTables()
+            val feedId = repository.addFeed(
+                title = "Test Feed",
+                feedUrl = "https://example.com/feed.xml",
+                siteUrl = "https://example.com",
+                description = null,
+                iconUrl = null,
+                folderId = null,
+            )
+            repository.upsertArticle(
+                ArticleEntity(
+                    id = "article-1",
+                    feedId = feedId,
+                    guid = "guid-1",
+                    title = FIRST_TITLE,
+                    author = "Test Author",
+                    link = null,
+                    publishedAt = 1_000L,
+                    feedHtml = "<p>Body text</p>",
+                    extractedText = null,
+                    imageUrl = null,
+                    read = false,
+                    starred = false,
+                    savedOffline = false,
+                    firstSeenAt = 1_000L,
+                    updatedAt = 1_000L,
+                ),
+            )
+            repository.upsertArticle(
+                ArticleEntity(
+                    id = "article-2",
+                    feedId = feedId,
+                    guid = "guid-2",
+                    title = SECOND_TITLE,
+                    author = "Test Author",
+                    link = null,
+                    publishedAt = 900L,
+                    feedHtml = "<p>Body text</p>",
+                    extractedText = null,
+                    imageUrl = null,
+                    read = false,
+                    starred = false,
+                    savedOffline = false,
+                    firstSeenAt = 900L,
+                    updatedAt = 900L,
+                ),
+            )
+        }
+        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(FIRST_TITLE), timeoutMillis = 5_000)
+
+        // Enter the list and open the first article.
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(FIRST_TITLE), timeoutMillis = 5_000)
+
+        // Back to the timeline.
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+
+        // The filter must not have cycled to All, and the remaining article row must own focus.
+        composeRule.onNodeWithText("State: Unread", substring = true).assertIsDisplayed()
+        awaitFocused(hasAnyDescendant(hasText(SECOND_TITLE)))
+
+        // OK on the focused row reopens an article instead of cycling the filter.
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+    }
+
+    private companion object {
+        const val FIRST_TITLE = "Instrumented article one"
+        const val SECOND_TITLE = "Instrumented article two"
     }
 }

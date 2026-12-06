@@ -211,6 +211,10 @@ class ReaderAndActionsFlowTest {
         goBack()
         composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
         goBack()
+        // The timeline restores list focus on return; move it back to the State field
+        // so the filter can be cycled.
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         openSavedOfflineFilter()
         // The filter label updates before Room's saved-filter query emits, and
         // article two is still on screen until that query lands. Wait for the
