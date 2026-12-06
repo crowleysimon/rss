@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.FeedWithCount
@@ -113,7 +114,10 @@ fun FeedsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenHeader(title = stringResource(R.string.common_feeds), subtitle = feeds.size.toString())
+        ScreenHeader(
+            title = stringResource(R.string.common_feeds),
+            subtitle = pluralStringResource(R.plurals.feeds_count, feeds.size, feeds.size),
+        )
         if (feeds.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.feeds_empty),

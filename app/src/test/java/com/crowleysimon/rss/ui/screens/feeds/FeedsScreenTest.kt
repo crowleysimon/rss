@@ -193,8 +193,9 @@ class FeedsScreenTest {
 
         // ScreenHeader renders the count as its own Text prefixed with two
         // spaces. Matching that exact form is what distinguishes the header
-        // count from the "2" that prefixes the second feed's row.
-        composeRule.onNodeWithText("  2").assertIsDisplayed()
+        // count from the "2" that prefixes the second feed's row. The count
+        // comes from a plural string resource, not a raw number.
+        composeRule.onNodeWithText("  2 feeds").assertIsDisplayed()
     }
 
     @Test

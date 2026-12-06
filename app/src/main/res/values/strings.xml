@@ -96,6 +96,10 @@
     <string name="feeds_unfiled">Unfiled</string>
     <string name="feeds_empty">No feeds yet</string>
     <string name="feeds_failing">Failing</string>
+    <plurals name="feeds_count">
+        <item quantity="one">%d feed</item>
+        <item quantity="other">%d feeds</item>
+    </plurals>
 
     <!-- Feed detail -->
     <string name="feeddetail_header_fallback">Feed</string>
