@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.feed.FeedParser
 import com.crowleysimon.rss.feed.OpmlImporter
@@ -53,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.Config
 
 /**
  * The Add feed screen is a search-or-URL entry point: the field only searches on
@@ -457,6 +461,28 @@ class AddFeedScreenTest {
         composeRule.waitForIdle()
 
         assertTrue(fixture.controller.hardwareShortcutsEnabled)
+    }
+
+    @Test
+    @Config(qualifiers = "w200dp-h320dp")
+    fun promptIsTheFieldPlaceholderAndLeavesOnceTextIsTyped() {
+        show()
+        focusTheUrlField()
+
+        val prompt = fixture.str(R.string.addfeed_search_or_url_label)
+        // Empty field: the prompt is the placeholder inside the field.
+        composeRule.onNodeWithText(prompt).assertIsDisplayed()
+
+        // The field owns the row's content width (200dp minus the FocusableRow
+        // padding) instead of sharing it with a static label.
+        val field = composeRule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        assertTrue("URL field was only ${field.width} wide", field.width > 140.dp)
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("https://xkcd.com/rss.xml")
+
+        // Typing replaces the prompt; it is not a permanent prefix beside the value.
+        composeRule.onNodeWithText(prompt).assertDoesNotExist()
+        composeRule.onNodeWithText("https://xkcd.com/rss.xml").assertIsDisplayed()
     }
 
     private companion object {

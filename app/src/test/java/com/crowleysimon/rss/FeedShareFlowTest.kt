@@ -84,7 +84,9 @@ class FeedShareFlowTest {
         )
         composeRule.onNodeWithText("Subscribe", substring = true).assertIsDisplayed()
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
+        // The shared URL remains in the field, so the header identifies the form; the
+        // prompt is a placeholder and is gone once the field has text.
+        composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
         assertNoFeedsSubscribed()
     }
 

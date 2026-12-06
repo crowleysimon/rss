@@ -291,8 +291,10 @@ class SourceAndFolderFlowTest {
 
         // No prompt this time, so the preview completes: back to Add feed, where the
         // preview was opened from. That is the whole point of remembering the prompt.
+        // The URL stays in the field, so the header marks the screen, not the
+        // placeholder (which only shows while the field is empty).
         composeRule.waitUntilExactlyOneExists(
-            hasText("Search or URL: ", substring = true),
+            hasText("Add feed"),
             timeoutMillis = 10_000,
         )
         assertNull(

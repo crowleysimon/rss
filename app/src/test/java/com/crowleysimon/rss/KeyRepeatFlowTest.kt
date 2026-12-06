@@ -216,7 +216,11 @@ class KeyRepeatFlowTest {
         openTimeline()
 
         holdKey(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        // Repeats of the held key land in the already-focused query field, so the
+        // prompt (a placeholder that hides once text exists) is not a stable marker.
+        // The Results hint only exists on Search; Back landing on the timeline then
+        // proves the initial press was the only one that pushed the screen.
+        composeRule.waitUntilExactlyOneExists(hasText("Results"), timeoutMillis = 5_000)
 
         goBack()
         composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)

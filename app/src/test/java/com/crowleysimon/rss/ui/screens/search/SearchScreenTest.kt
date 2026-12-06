@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.testing.MainDispatcherRule
 import com.crowleysimon.rss.testing.ScreenFixture
@@ -30,10 +33,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * SearchScreen had no render test, so nothing pinned the query field, the result
@@ -261,5 +266,27 @@ class SearchScreenTest {
 
         composeRule.onNodeWithText("Kotlin coroutines explained").assertIsDisplayed()
         composeRule.onNodeWithTag("unread-dot", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w200dp-h320dp")
+    fun promptIsTheFieldPlaceholderAndLeavesOnceAQueryIsTyped() {
+        show()
+        focusTheQueryField()
+
+        val prompt = fixture.str(R.string.search_label)
+        // Empty field: the prompt is the placeholder inside the field.
+        composeRule.onNodeWithText(prompt).assertIsDisplayed()
+
+        // The field owns the row's content width (200dp minus the FocusableRow
+        // padding) instead of sharing it with a static label.
+        val field = composeRule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        assertTrue("query field was only ${field.width} wide", field.width > 140.dp)
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("kotlin")
+
+        // Typing replaces the prompt; it is not a permanent prefix beside the value.
+        composeRule.onNodeWithText(prompt).assertDoesNotExist()
+        composeRule.onNodeWithText("kotlin").assertIsDisplayed()
     }
 }

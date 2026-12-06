@@ -366,8 +366,10 @@ class MockFeedRefreshFlowTest {
         )
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         // Subscribe pops back to Add feed, which is where the preview was opened from.
+        // The URL is still in the field, so wait for the header rather than the
+        // placeholder, which only shows while the field is empty.
         composeRule.waitUntilExactlyOneExists(
-            hasText("Search or URL: ", substring = true),
+            hasText("Add feed"),
             timeoutMillis = 10_000,
         )
 

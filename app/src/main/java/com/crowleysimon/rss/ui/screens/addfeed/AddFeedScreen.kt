@@ -182,58 +182,64 @@ fun AddFeedScreen(
     ) {
         ScreenHeader(title = stringResource(R.string.common_add_feed))
         FocusableRow(focused = fieldFocused) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.addfeed_search_or_url_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                BasicTextField(
-                    value = query,
-                    onValueChange = viewModel::setQuery,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(fieldFocus)
-                        .onFocusChanged { fieldFocused = it.isFocused }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown) {
-                                // The T9 IME remaps keypad digits to letters before
-                                // the field sees them, silently corrupting URLs like
-                                // /feed2.xml?id=123, so the field types the digit
-                                // itself and consumes the key. Read the live draft:
-                                // the composed query can lag a fast key sequence.
-                                // A held digit consumes without appending.
-                                event.key.literalDigit()?.let { digit ->
-                                    if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
-                                        viewModel.setQuery(viewModel.query.value + digit)
-                                    }
-                                    return@onPreviewKeyEvent true
+            BasicTextField(
+                value = query,
+                onValueChange = viewModel::setQuery,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.addfeed_search_or_url_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(fieldFocus)
+                    .onFocusChanged { fieldFocused = it.isFocused }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown) {
+                            // The T9 IME remaps keypad digits to letters before
+                            // the field sees them, silently corrupting URLs like
+                            // /feed2.xml?id=123, so the field types the digit
+                            // itself and consumes the key. Read the live draft:
+                            // the composed query can lag a fast key sequence.
+                            // A held digit consumes without appending.
+                            event.key.literalDigit()?.let { digit ->
+                                if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                    viewModel.setQuery(viewModel.query.value + digit)
                                 }
+                                return@onPreviewKeyEvent true
                             }
-                            if (event.type == KeyEventType.KeyDown &&
-                                isInitialPress(event.nativeKeyEvent.repeatCount) &&
-                                (event.key == Key.DirectionCenter || event.key == Key.Enter)
-                            ) {
-                                viewModel.submit()
-                                true
-                            } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                // Down submits a changed draft and always hands focus
-                                // to the list, even when it is empty, so the IME drops
-                                // and the keypad works again.
-                                submitIfChanged()
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                )
-            }
+                        }
+                        if (event.type == KeyEventType.KeyDown &&
+                            isInitialPress(event.nativeKeyEvent.repeatCount) &&
+                            (event.key == Key.DirectionCenter || event.key == Key.Enter)
+                        ) {
+                            viewModel.submit()
+                            true
+                        } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            // Down submits a changed draft and always hands focus
+                            // to the list, even when it is empty, so the IME drops
+                            // and the keypad works again.
+                            submitIfChanged()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            )
         }
         status?.let { message ->
             Text(

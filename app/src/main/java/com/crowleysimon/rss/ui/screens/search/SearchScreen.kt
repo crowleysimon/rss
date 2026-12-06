@@ -2,7 +2,6 @@ package com.crowleysimon.rss.ui.screens.search
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
@@ -89,58 +88,67 @@ fun SearchScreen(
     ) {
         ScreenHeader(title = stringResource(R.string.title_search))
         FocusableRow(focused = queryFieldFocused) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.search_label), style = MaterialTheme.typography.bodyLarge)
-                BasicTextField(
-                    value = query,
-                    onValueChange = viewModel::setQuery,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { resultsFocus.requestFocus() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(fieldFocus)
-                        .onFocusChanged { focusState ->
-                            queryFieldFocused = focusState.isFocused
-                            controller.hardwareShortcutsEnabled = !focusState.isFocused
+            BasicTextField(
+                value = query,
+                onValueChange = viewModel::setQuery,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { resultsFocus.requestFocus() }),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.search_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown) {
-                                // The T9 IME remaps keypad digits to letters before
-                                // the field sees them, so the field types the digit
-                                // itself and consumes the key. Read the live draft:
-                                // the composed query can lag a fast key sequence.
-                                // A held digit consumes without appending.
-                                event.key.literalDigit()?.let { digit ->
-                                    if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
-                                        viewModel.setQuery(viewModel.query.value + digit)
-                                    }
-                                    return@onPreviewKeyEvent true
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(fieldFocus)
+                    .onFocusChanged { focusState ->
+                        queryFieldFocused = focusState.isFocused
+                        controller.hardwareShortcutsEnabled = !focusState.isFocused
+                    }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown) {
+                            // The T9 IME remaps keypad digits to letters before
+                            // the field sees them, so the field types the digit
+                            // itself and consumes the key. Read the live draft:
+                            // the composed query can lag a fast key sequence.
+                            // A held digit consumes without appending.
+                            event.key.literalDigit()?.let { digit ->
+                                if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                    viewModel.setQuery(viewModel.query.value + digit)
                                 }
-                                if (isInitialPress(event.nativeKeyEvent.repeatCount) &&
-                                    (event.key == Key.DirectionCenter || event.key == Key.Enter)
-                                ) {
-                                    resultsFocus.requestFocus()
-                                    return@onPreviewKeyEvent true
-                                }
+                                return@onPreviewKeyEvent true
                             }
-                            // The results list is focusable even when it is empty, so Down
-                            // always hands focus over: the IME drops and the keypad works
-                            // again. Guarding on results.isNotEmpty() left a query that
-                            // matched nothing with the field owning the IME and no way out.
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            if (isInitialPress(event.nativeKeyEvent.repeatCount) &&
+                                (event.key == Key.DirectionCenter || event.key == Key.Enter)
+                            ) {
                                 resultsFocus.requestFocus()
-                                true
-                            } else {
-                                false
+                                return@onPreviewKeyEvent true
                             }
-                        },
-                )
-            }
+                        }
+                        // The results list is focusable even when it is empty, so Down
+                        // always hands focus over: the IME drops and the keypad works
+                        // again. Guarding on results.isNotEmpty() left a query that
+                        // matched nothing with the field owning the IME and no way out.
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                            resultsFocus.requestFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            )
         }
         Box(modifier = Modifier.weight(1f)) {
             DpadList(
