@@ -369,8 +369,7 @@ private fun ResultRow(
         hideShortcutSemantics = true,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FeedThumbnail(url = result.iconUrl, title = result.title)
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = result.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -393,6 +392,7 @@ private fun ResultRow(
                     )
                 }
             }
+            FeedThumbnail(url = result.iconUrl, title = result.title)
         }
     }
 }
