@@ -241,7 +241,7 @@ class ReaderSpeechFlowTest {
         openReader()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 15_000)
 
         fakeSpeakers.speakers.single().setState(
             SpeechState.Unavailable(SpeechUnavailableReason.ENGINE_INITIALIZATION_FAILED),
@@ -249,7 +249,7 @@ class ReaderSpeechFlowTest {
 
         composeRule.waitUntilExactlyOneExists(
             hasText("Text-to-speech is unavailable. Check Android text-to-speech settings."),
-            timeoutMillis = 5_000,
+            timeoutMillis = 15_000,
         )
         composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
     }

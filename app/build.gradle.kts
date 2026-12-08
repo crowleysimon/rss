@@ -101,6 +101,12 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    forkEvery = 100
+    maxHeapSize = "2048m"
+}
+
 // Mapping upload is the plugin's only job here: it is what turns R8's
 // `a.b.c.a(:12)` frames back into real names. It is skipped unless both
 // credentials are present, so a checkout without them still builds a release.
