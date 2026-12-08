@@ -232,16 +232,19 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `observing another article switches the reader to it`() = runTest {
+    fun `observing another article switches the reader to it`() = runBlocking {
         val idA = addArticle("a4", "<p>${"long body ".repeat(80)}</p>")
         val idB = addArticle("a5", "<p>${"other body ".repeat(80)}</p>")
         val vm = viewModel()
 
         vm.observe(idA)
-        vm.article.first { it?.id == idA }
+        kotlinx.coroutines.withTimeout(15_000) {
+            vm.article.first { it?.id == idA }
 
-        vm.observe(idB)
-        vm.article.first { it?.id == idB }
+            vm.observe(idB)
+            vm.article.first { it?.id == idB }
+        }
+        Unit
     }
 
     @Test
