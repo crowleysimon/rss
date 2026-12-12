@@ -38,6 +38,7 @@ import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.components.Hint
 import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.rss.ui.nav.AppController
@@ -224,6 +225,14 @@ fun FeedDetailScreen(
                                 onValueChange = { nameDraft = it },
                                 onDone = { applyRename() },
                                 onDigit = { nameDraft += it },
+                                onPreviewKey = { event ->
+                                    if (event.key == Key.DirectionCenter || event.key == Key.Enter) {
+                                        if (isInitialPress(event.nativeKeyEvent.repeatCount)) applyRename()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(nameFocus),

@@ -65,39 +65,57 @@ class AppController(private val navigator: Navigator) {
         }
     }
 
-    fun handleKey(key: HardwareKey) {
-        if (!hardwareShortcutsEnabled) return
-        if (keyOverride?.invoke(key) == true) return
+    fun handleKey(key: HardwareKey): Boolean {
+        if (!hardwareShortcutsEnabled) return false
+        if (keyOverride?.invoke(key) == true) return true
 
-        when (navigator.current) {
+        return when (navigator.current) {
             Screen.Timeline -> when (key) {
-                HardwareKey.Star -> navigator.push(Screen.More)
-                HardwareKey.Pound -> navigator.push(Screen.Search)
-                HardwareKey.Call -> Unit
+                HardwareKey.Star -> {
+                    navigator.push(Screen.More)
+                    true
+                }
+                HardwareKey.Pound -> {
+                    navigator.push(Screen.Search)
+                    true
+                }
+                HardwareKey.Call -> false
             }
 
             is Screen.Reader -> {
                 val reader = navigator.current as Screen.Reader
                 when (key) {
-                    HardwareKey.Star -> navigator.push(
-                        Screen.ArticleActions(reader.articleId, reader.filter, reader.feedId, reader.folderId),
-                    )
-                    HardwareKey.Pound -> navigator.push(Screen.Search)
-                    HardwareKey.Call -> Unit
+                    HardwareKey.Star -> {
+                        navigator.push(
+                            Screen.ArticleActions(reader.articleId, reader.filter, reader.feedId, reader.folderId),
+                        )
+                        true
+                    }
+                    HardwareKey.Pound -> {
+                        navigator.push(Screen.Search)
+                        true
+                    }
+                    HardwareKey.Call -> false
                 }
             }
 
             is Screen.ArticleActions, is Screen.Links -> when (key) {
-                HardwareKey.Star -> navigator.pop()
-                else -> Unit
+                HardwareKey.Star -> {
+                    navigator.pop()
+                    true
+                }
+                else -> false
             }
 
             Screen.More -> when (key) {
-                HardwareKey.Pound -> navigator.push(Screen.Search)
-                else -> Unit
+                HardwareKey.Pound -> {
+                    navigator.push(Screen.Search)
+                    true
+                }
+                else -> false
             }
 
-            else -> Unit
+            else -> false
         }
     }
 }

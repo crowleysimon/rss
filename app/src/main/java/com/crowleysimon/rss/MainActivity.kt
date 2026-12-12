@@ -100,13 +100,11 @@ class MainActivity : ComponentActivity() {
         if (event.repeatCount == 0 && controller.hardwareShortcutsEnabled) {
             when (keyCode) {
                 KeyEvent.KEYCODE_STAR -> {
-                    controller.handleKey(HardwareKey.Star)
-                    return true
+                    if (controller.handleKey(HardwareKey.Star)) return true
                 }
 
                 KeyEvent.KEYCODE_POUND -> {
-                    controller.handleKey(HardwareKey.Pound)
-                    return true
+                    if (controller.handleKey(HardwareKey.Pound)) return true
                 }
             }
         }
