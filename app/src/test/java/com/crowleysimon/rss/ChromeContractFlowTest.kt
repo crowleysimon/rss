@@ -175,6 +175,28 @@ class ChromeContractFlowTest {
     }
 
     @Test
+    fun starAndPoundOnAddFeedAreNotSwallowedByMainActivityOnKeyDown() {
+        openAddFeed()
+        awaitFocused(hasSetTextAction())
+
+        var starConsumed = true
+        var poundConsumed = true
+        composeRule.runOnUiThread {
+            starConsumed = composeRule.activity.onKeyDown(
+                KeyEvent.KEYCODE_STAR,
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 0),
+            )
+            poundConsumed = composeRule.activity.onKeyDown(
+                KeyEvent.KEYCODE_POUND,
+                KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0),
+            )
+        }
+        composeRule.waitForIdle()
+        assertFalse("Star on AddFeed must pass through MainActivity.onKeyDown to TT9", starConsumed)
+        assertFalse("Pound on AddFeed must pass through MainActivity.onKeyDown to TT9", poundConsumed)
+    }
+
+    @Test
     fun timelineReaderAndActionsHintBarsStayPinned() {
         openTimeline()
         assertHintBarPinned("More")
