@@ -54,11 +54,11 @@ class FeedSectionsTest {
 
         assertEquals(
             listOf(
-                FeedListItem.Section("News"),
+                FeedListItem.Section("folder:f-news", "News"),
                 FeedListItem.Entry(feed("c", "Cyber", "f-news"), 0),
-                FeedListItem.Section("Tech"),
+                FeedListItem.Section("folder:f-tech", "Tech"),
                 FeedListItem.Entry(feed("d", "Delta", "f-tech"), 1),
-                FeedListItem.Section("Unfiled"),
+                FeedListItem.Section("unfiled", "Unfiled"),
                 FeedListItem.Entry(feed("a", "Alpha", null), 2),
                 FeedListItem.Entry(feed("b", "Beta", null), 3),
             ),
@@ -76,7 +76,7 @@ class FeedSectionsTest {
 
         assertEquals(
             listOf(
-                FeedListItem.Section("News"),
+                FeedListItem.Section("folder:f-news", "News"),
                 FeedListItem.Entry(feed("a", "Alpha", "f-news"), 0),
             ),
             items,
@@ -93,10 +93,34 @@ class FeedSectionsTest {
 
         assertEquals(
             listOf(
-                FeedListItem.Section("Unfiled"),
+                FeedListItem.Section("unfiled", "Unfiled"),
                 FeedListItem.Entry(feed("a", "Alpha", "f-ghost"), 0),
             ),
             items,
+        )
+    }
+
+    @Test
+    fun `duplicate folder names and Unfiled folder get distinct section ids`() {
+        val items = feedSections(
+            listOf(
+                folder("f-1", "News", 0),
+                folder("f-2", "News", 1),
+                folder("f-3", "Unfiled", 2),
+            ),
+            listOf(
+                feed("a", "Alpha", "f-1"),
+                feed("b", "Beta", "f-2"),
+                feed("c", "Gamma", "f-3"),
+                feed("d", "Delta", null),
+            ),
+            "Unfiled",
+        )
+
+        val sectionIds = items.filterIsInstance<FeedListItem.Section>().map { it.id }
+        assertEquals(
+            listOf("folder:f-1", "folder:f-2", "folder:f-3", "unfiled"),
+            sectionIds,
         )
     }
 }

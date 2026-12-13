@@ -37,7 +37,7 @@ import com.crowleysimon.rss.ui.nav.AppController
 import com.crowleysimon.rss.ui.nav.HardwareKey
 
 internal sealed interface FeedListItem {
-    data class Section(val title: String) : FeedListItem
+    data class Section(val id: String, val title: String) : FeedListItem
     data class Entry(val feed: FeedWithCount, val position: Int) : FeedListItem
 }
 
@@ -50,7 +50,7 @@ internal fun feedSections(
     folders.forEach { folder ->
         val inFolder = feeds.filter { it.feed.folderId == folder.id }.sortedBy { it.feed.title }
         if (inFolder.isNotEmpty()) {
-            add(FeedListItem.Section(folder.name))
+            add(FeedListItem.Section("folder:${folder.id}", folder.name))
             inFolder.forEach { add(FeedListItem.Entry(it, position++)) }
         }
     }
@@ -59,7 +59,7 @@ internal fun feedSections(
         .filter { it.feed.folderId !in folderIds }
         .sortedBy { it.feed.title }
     if (unfiled.isNotEmpty()) {
-        add(FeedListItem.Section(unfiledLabel))
+        add(FeedListItem.Section("unfiled", unfiledLabel))
         unfiled.forEach { add(FeedListItem.Entry(it, position++)) }
     }
 }
@@ -128,7 +128,7 @@ fun FeedsScreen(
                 items = sections,
                 keyOf = { item ->
                     when (item) {
-                        is FeedListItem.Section -> "section:${item.title}"
+                        is FeedListItem.Section -> "section:${item.id}"
                         is FeedListItem.Entry -> "feed:${item.feed.feed.id}"
                     }
                 },
