@@ -183,11 +183,17 @@ fun ReaderScreen(
                         }
 
                         Key.DirectionLeft -> {
+                            if (!isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                return@onPreviewKeyEvent neighbours.first != null
+                            }
                             neighbours.first?.let(onNavigate)
                             neighbours.first != null
                         }
 
                         Key.DirectionRight -> {
+                            if (!isInitialPress(event.nativeKeyEvent.repeatCount)) {
+                                return@onPreviewKeyEvent neighbours.second != null
+                            }
                             neighbours.second?.let(onNavigate)
                             neighbours.second != null
                         }
