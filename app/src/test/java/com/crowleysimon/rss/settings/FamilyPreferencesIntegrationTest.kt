@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,9 +109,11 @@ class FamilyPreferencesIntegrationTest {
             FakeFamilyPrefsProvider.hint = "OFF"
             context.contentResolver.notifyChange(FamilyPreferencesContract.CONTENT_URI, null)
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(20_000) {
-                assertEquals(ThemeMode.LIGHT, viewModel.themeMode.first { it == ThemeMode.LIGHT })
-                assertEquals(HintBarStyle.OFF, viewModel.hintBarStyle.first { it == HintBarStyle.OFF })
+            withContext(Dispatchers.IO) {
+                withTimeout(20_000) {
+                    assertEquals(ThemeMode.LIGHT, viewModel.themeMode.first { it == ThemeMode.LIGHT })
+                    assertEquals(HintBarStyle.OFF, viewModel.hintBarStyle.first { it == HintBarStyle.OFF })
+                }
             }
 
             // Local overrides take precedence over family values and enable "Follow family".
@@ -121,17 +124,21 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(ThemeMode.DARK, store.themeModeOverride.first())
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
-            withTimeout(20_000) {
-                assertTrue(viewModel.canFollowFamily.first { it })
+            withContext(Dispatchers.IO) {
+                withTimeout(20_000) {
+                    assertTrue(viewModel.canFollowFamily.first { it })
+                }
             }
 
             // Clearing overrides ("Follow family") returns to the live family provider values.
             viewModel.clearAppearanceOverrides()
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(20_000) {
-                assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                assertFalse(viewModel.canFollowFamily.first { !it })
+            withContext(Dispatchers.IO) {
+                withTimeout(20_000) {
+                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                    assertFalse(viewModel.canFollowFamily.first { !it })
+                }
             }
             assertNull(store.themeModeOverride.first())
             assertNull(store.hintBarStyleOverride.first())
