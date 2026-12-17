@@ -105,6 +105,9 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     forkEvery = 100
     maxHeapSize = "2048m"
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 // Mapping upload is the plugin's only job here: it is what turns R8's
