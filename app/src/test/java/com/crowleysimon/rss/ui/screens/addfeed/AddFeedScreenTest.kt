@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -383,6 +384,44 @@ class AddFeedScreenTest {
             composeRule.onAllNodes(focusedNodes.and(resultsBox)).fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test
+    fun okAndImeSearchFromTheQueryFieldSubmitAndHandFocusToTheResultsList() {
+        val client = FakeFeedSearchClient().apply {
+            results = listOf(
+                FeedSearchResult(
+                    feedUrl = "https://focus.example/feed",
+                    title = "Focusable",
+                    description = null,
+                    website = null,
+                    iconUrl = null,
+                    subscribers = null,
+                ),
+            )
+        }
+        show(searchClient = client)
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("focus")
+
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitUntilAtLeastOneExists(hasText("Focusable", substring = true), timeoutMillis = 5_000)
+        assertEquals(listOf("focus"), client.queries)
+
+        focusTheUrlField()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitUntil(timeoutMillis = 5_000) { client.queries.size == 2 }
+        assertEquals(listOf("focus", "focus"), client.queries)
     }
 
     @Test

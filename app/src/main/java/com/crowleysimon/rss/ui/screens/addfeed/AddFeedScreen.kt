@@ -160,6 +160,11 @@ fun AddFeedScreen(
         onDispose { controller.clearKeyOverride(overrideOwner) }
     }
 
+    val submitAndFocusResults: () -> Unit = {
+        viewModel.submit()
+        resultsFocus.requestFocus()
+    }
+
     val submitIfChanged: () -> Unit = {
         if (query.trim() != submitted) viewModel.submit()
         resultsFocus.requestFocus()
@@ -192,7 +197,7 @@ fun AddFeedScreen(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
+                keyboardActions = KeyboardActions(onSearch = { submitAndFocusResults() }),
                 decorationBox = { innerTextField ->
                     Box {
                         if (query.isEmpty()) {
@@ -228,7 +233,7 @@ fun AddFeedScreen(
                             isInitialPress(event.nativeKeyEvent.repeatCount) &&
                             (event.key == Key.DirectionCenter || event.key == Key.Enter)
                         ) {
-                            viewModel.submit()
+                            submitAndFocusResults()
                             true
                         } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                             // Down submits a changed draft and always hands focus
