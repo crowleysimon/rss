@@ -109,9 +109,11 @@ fun TimelineScreen(
         }
     }
     val enterList: () -> Unit = {
-        focusedField = null
-        listOwnedFocus = true
-        listFocus.requestFocus()
+        if (articles.isNotEmpty()) {
+            focusedField = null
+            listOwnedFocus = true
+            listFocus.requestFocus()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -233,7 +235,7 @@ fun TimelineScreen(
 
             RefreshUiState.Idle -> Unit
         }
-        val focusHints = if (focusedField != null) {
+        val focusHints = if (focusedField != null && articles.isNotEmpty()) {
             listOf(
                 Hint(
                     stringResource(R.string.hintkey_down),

@@ -326,6 +326,7 @@ class TimelineFlowTest {
 
     @Test
     fun filterHintsFollowFocusAndOkCyclesTheFilter() {
+        runBlocking { repository.setStarred("article-1", true) }
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
 
@@ -355,6 +356,25 @@ class TimelineFlowTest {
         // Tapping the Down · List hint moves focus into the list.
         composeRule.onNodeWithText("List").performClick()
         composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
+    }
+
+    @Test
+    fun emptyTimelineHidesListHintAndKeepsFocusOnFilterBarOnDown() {
+        runBlocking { database.clearAllTables() }
+
+        composeRule.waitUntilExactlyOneExists(
+            hasText("No feeds yet · Add a feed from More"),
+            timeoutMillis = 5_000,
+        )
+        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithText("List").assertDoesNotExist()
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+
+        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("List").assertDoesNotExist()
     }
 
     @Test
