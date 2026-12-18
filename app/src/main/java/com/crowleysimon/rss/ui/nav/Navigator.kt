@@ -8,6 +8,9 @@ import com.crowleysimon.rss.data.ArticleFilter
 class Navigator {
     private val stack: SnapshotStateList<Screen> = mutableStateListOf(Screen.Timeline)
 
+    /** Called for each screen removed by [pop], [popToRoot], or [replaceTop]. */
+    var onPop: ((Screen) -> Unit)? = null
+
     val current: Screen get() = stack.last()
     val canGoBack: Boolean get() = stack.size > 1
 
@@ -17,16 +20,29 @@ class Navigator {
 
     fun pop(): Boolean {
         if (stack.size <= 1) return false
-        stack.removeAt(stack.lastIndex)
+        val popped = stack.removeAt(stack.lastIndex)
+        evictIfUnused(popped)
         return true
     }
 
     fun replaceTop(screen: Screen) {
+        val replaced = stack[stack.lastIndex]
         stack[stack.lastIndex] = screen
+        evictIfUnused(replaced)
     }
 
     fun popToRoot() {
-        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        while (stack.size > 1) {
+            val popped = stack.removeAt(stack.lastIndex)
+            evictIfUnused(popped)
+        }
+    }
+
+    private fun evictIfUnused(screen: Screen) {
+        val key = screen.saveKey()
+        if (stack.none { it.saveKey() == key }) {
+            onPop?.invoke(screen)
+        }
     }
 
     fun saveState(outState: Bundle) {

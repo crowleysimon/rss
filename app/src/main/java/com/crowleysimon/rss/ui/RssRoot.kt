@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import com.crowleysimon.rss.ui.nav.AppController
 import com.crowleysimon.rss.ui.nav.Navigator
 import com.crowleysimon.rss.ui.nav.Screen
+import com.crowleysimon.rss.ui.nav.evictsStateOnPop
 import com.crowleysimon.rss.ui.nav.saveKey
 import com.crowleysimon.rss.ui.screens.addfeed.AddFeedScreen
 import com.crowleysimon.rss.ui.screens.articleactions.ArticleActionsScreen
@@ -44,6 +46,12 @@ fun RssRoot(navigator: Navigator, controller: AppController) {
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val stateHolder = rememberSaveableStateHolder()
+    DisposableEffect(navigator, stateHolder) {
+        navigator.onPop = { popped ->
+            if (popped.evictsStateOnPop()) stateHolder.removeState(popped.saveKey())
+        }
+        onDispose { navigator.onPop = null }
+    }
     // Edge-to-edge is enabled in MainActivity; pad the content once at the root so screens stay
     // inside the status bar, side cutouts and the top of the screen. The bottom (navigation bar)
     // inset is left to the HintBar, whose background owns it so its colour runs all the way down

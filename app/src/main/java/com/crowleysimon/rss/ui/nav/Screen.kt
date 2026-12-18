@@ -58,3 +58,12 @@ fun Screen.saveKey(): String = when (this) {
     is Screen.Links -> "links:$articleId"
     Screen.Settings -> "settings"
 }
+
+/**
+ * Whether popping this screen drops its saveable state. Top-level management lists keep
+ * revisit focus memory; transient screens start fresh on their next visit.
+ */
+fun Screen.evictsStateOnPop(): Boolean = when (this) {
+    Screen.Feeds, Screen.Folders, Screen.Settings -> false
+    else -> true
+}
