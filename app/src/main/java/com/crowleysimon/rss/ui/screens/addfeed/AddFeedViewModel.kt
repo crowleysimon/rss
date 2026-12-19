@@ -236,6 +236,13 @@ class AddFeedViewModel @Inject constructor(
         }
     }
 
+    /** Clears transient draft, search results, status, and any in-flight lookup when leaving the screen. */
+    fun reset() {
+        cancelSearch()
+        _query.value = ""
+        _status.value = null
+    }
+
     private fun cancelSearch() {
         searchJob?.cancel()
         searchJob = null

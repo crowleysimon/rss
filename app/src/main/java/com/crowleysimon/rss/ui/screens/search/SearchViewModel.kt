@@ -54,4 +54,9 @@ class SearchViewModel @Inject constructor(
     fun setQuery(value: String) {
         _query.value = value
     }
+
+    /** Clears the draft query, cancelling any in-flight search and resetting results. */
+    fun reset() {
+        _query.value = ""
+    }
 }

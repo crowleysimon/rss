@@ -413,6 +413,8 @@ class AddFeedScreenTest {
         composeRule.waitUntilAtLeastOneExists(hasText("Focusable", substring = true), timeoutMillis = 5_000)
         assertEquals(listOf("focus"), client.queries)
 
+        // Pressing OK on an already-submitted draft hands focus to the results
+        // without firing a duplicate network search.
         focusTheUrlField()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
@@ -420,8 +422,32 @@ class AddFeedScreenTest {
             composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitForIdle()
+        assertEquals(listOf("focus"), client.queries)
+
+        // Changing the draft and pressing OK submits the new query and hands focus to results.
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        composeRule.onNode(hasSetTextAction()).performTextInput("kotlin")
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
         composeRule.waitUntil(timeoutMillis = 5_000) { client.queries.size == 2 }
-        assertEquals(listOf("focus", "focus"), client.queries)
+        assertEquals(listOf("focus", "kotlin"), client.queries)
+
+        // Pressing IME Search on the already-submitted draft also skips a duplicate search.
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitForIdle()
+        assertEquals(listOf("focus", "kotlin"), client.queries)
     }
 
     @Test

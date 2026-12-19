@@ -268,10 +268,11 @@ fun TimelineScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (listOwnedFocus) {
+        if (listOwnedFocus && articles.isNotEmpty()) {
             focusedField = null
             listFocus.requestFocus()
         } else {
+            listOwnedFocus = false
             filterFocus.requestFocus()
         }
     }

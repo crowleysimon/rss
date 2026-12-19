@@ -20,12 +20,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.crowleysimon.rss.ui.nav.AppController
 import com.crowleysimon.rss.ui.nav.Navigator
 import com.crowleysimon.rss.ui.nav.Screen
 import com.crowleysimon.rss.ui.nav.evictsStateOnPop
 import com.crowleysimon.rss.ui.nav.saveKey
 import com.crowleysimon.rss.ui.screens.addfeed.AddFeedScreen
+import com.crowleysimon.rss.ui.screens.addfeed.AddFeedViewModel
 import com.crowleysimon.rss.ui.screens.articleactions.ArticleActionsScreen
 import com.crowleysimon.rss.ui.screens.articleactions.LinksScreen
 import com.crowleysimon.rss.ui.screens.feeds.FeedDetailScreen
@@ -35,20 +37,31 @@ import com.crowleysimon.rss.ui.screens.more.MoreScreen
 import com.crowleysimon.rss.ui.screens.preview.FeedPreviewScreen
 import com.crowleysimon.rss.ui.screens.reader.ReaderScreen
 import com.crowleysimon.rss.ui.screens.search.SearchScreen
+import com.crowleysimon.rss.ui.screens.search.SearchViewModel
 import com.crowleysimon.rss.ui.screens.settings.SettingsScreen
 import com.crowleysimon.rss.ui.screens.source.SourcePickerScreen
 import com.crowleysimon.rss.ui.screens.timeline.TimelineScreen
 
 @Composable
-fun RssRoot(navigator: Navigator, controller: AppController) {
+fun RssRoot(
+    navigator: Navigator,
+    controller: AppController,
+    addFeedViewModel: AddFeedViewModel = hiltViewModel(),
+    searchViewModel: SearchViewModel = hiltViewModel(),
+) {
     BackHandler(enabled = navigator.canGoBack) { navigator.pop() }
 
     val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val stateHolder = rememberSaveableStateHolder()
-    DisposableEffect(navigator, stateHolder) {
+    DisposableEffect(navigator, stateHolder, addFeedViewModel, searchViewModel) {
         navigator.onPop = { popped ->
             if (popped.evictsStateOnPop()) stateHolder.removeState(popped.saveKey())
+            when (popped) {
+                Screen.AddFeed -> addFeedViewModel.reset()
+                Screen.Search -> searchViewModel.reset()
+                else -> Unit
+            }
         }
         onDispose { navigator.onPop = null }
     }
@@ -106,6 +119,7 @@ fun RssRoot(navigator: Navigator, controller: AppController) {
                     controller = controller,
                     onOpenArticle = { navigator.replaceTop(Screen.Reader(it)) },
                     onClose = { navigator.pop() },
+                    viewModel = searchViewModel,
                 )
 
                 is Screen.ArticleActions -> ArticleActionsScreen(
@@ -163,6 +177,7 @@ fun RssRoot(navigator: Navigator, controller: AppController) {
                     onClose = { navigator.pop() },
                     shareRequest = controller.pendingFeedShare,
                     onFeedShareConsumed = controller::consumeFeedShare,
+                    viewModel = addFeedViewModel,
                 )
 
                 is Screen.FeedPreview -> FeedPreviewScreen(
