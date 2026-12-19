@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -123,8 +124,10 @@ class ReaderAndMoreKeysFlowTest {
 
         // Left walks towards older articles; two Lefts land on the oldest, where the
         // Next hint is disabled. That pins where the walk ended.
+        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TWO), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_THREE), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Previous").assertIsNotEnabled()
@@ -157,6 +160,7 @@ class ReaderAndMoreKeysFlowTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
     }
 

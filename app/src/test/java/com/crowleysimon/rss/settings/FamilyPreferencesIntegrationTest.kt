@@ -16,7 +16,6 @@ import com.crowleysimon.family.ui.prefs.FamilyPreferencesContract
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.FakeRefreshScheduler
-import com.crowleysimon.rss.testing.MainDispatcherRule
 import com.crowleysimon.rss.ui.screens.settings.SettingsViewModel
 import java.time.Clock
 import java.time.Instant
@@ -34,7 +33,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -43,9 +41,6 @@ import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class FamilyPreferencesIntegrationTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
     private fun newStore(context: Context, scope: CoroutineScope): SettingsStore =
         SettingsStore(
             dataStore = createSettingsDataStore(context, scope, "family-prefs-${UUID.randomUUID()}"),
@@ -103,10 +98,12 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(HintBarStyle.COMPACT, store.hintBarStyle.first())
             assertFalse(store.hasAppearanceOverride.first())
             assertFalse(viewModel.canFollowFamily.value)
-            withContext(Dispatchers.IO) {
-                withTimeout(20_000) {
-                    assertEquals(ThemeMode.DARK, viewModel.themeMode.first { it == ThemeMode.DARK })
-                    assertEquals(HintBarStyle.COMPACT, viewModel.hintBarStyle.first { it == HintBarStyle.COMPACT })
+            withTimeout(20_000) {
+                while (viewModel.themeMode.value != ThemeMode.DARK ||
+                    viewModel.hintBarStyle.value != HintBarStyle.COMPACT
+                ) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
                 }
             }
 
@@ -114,11 +111,12 @@ class FamilyPreferencesIntegrationTest {
             FakeFamilyPrefsProvider.theme = "LIGHT"
             FakeFamilyPrefsProvider.hint = "OFF"
             context.contentResolver.notifyChange(FamilyPreferencesContract.CONTENT_URI, null)
-            shadowOf(Looper.getMainLooper()).idle()
-            withContext(Dispatchers.IO) {
-                withTimeout(20_000) {
-                    assertEquals(ThemeMode.LIGHT, viewModel.themeMode.first { it == ThemeMode.LIGHT })
-                    assertEquals(HintBarStyle.OFF, viewModel.hintBarStyle.first { it == HintBarStyle.OFF })
+            withTimeout(20_000) {
+                while (viewModel.themeMode.value != ThemeMode.LIGHT ||
+                    viewModel.hintBarStyle.value != HintBarStyle.OFF
+                ) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
                 }
             }
 
@@ -130,21 +128,27 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(ThemeMode.DARK, store.themeModeOverride.first())
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
-            withContext(Dispatchers.IO) {
-                withTimeout(20_000) {
-                    assertTrue(viewModel.canFollowFamily.first { it })
+            withTimeout(20_000) {
+                while (!viewModel.canFollowFamily.value) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
                 }
             }
 
             // Clearing overrides ("Follow family") returns to the live family provider values.
             viewModel.clearAppearanceOverrides()
-            shadowOf(Looper.getMainLooper()).idle()
-            withContext(Dispatchers.IO) {
-                withTimeout(20_000) {
-                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                    assertFalse(viewModel.canFollowFamily.first { !it })
+            withTimeout(20_000) {
+                while (store.hasAppearanceOverride.first()) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
                 }
+                assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                while (viewModel.canFollowFamily.value) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
+                }
+                assertFalse(viewModel.canFollowFamily.value)
             }
             assertNull(store.themeModeOverride.first())
             assertNull(store.hintBarStyleOverride.first())
