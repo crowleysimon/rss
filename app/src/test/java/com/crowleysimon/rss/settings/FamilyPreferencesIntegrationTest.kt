@@ -103,6 +103,12 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(HintBarStyle.COMPACT, store.hintBarStyle.first())
             assertFalse(store.hasAppearanceOverride.first())
             assertFalse(viewModel.canFollowFamily.value)
+            withContext(Dispatchers.IO) {
+                withTimeout(20_000) {
+                    assertEquals(ThemeMode.DARK, viewModel.themeMode.first { it == ThemeMode.DARK })
+                    assertEquals(HintBarStyle.COMPACT, viewModel.hintBarStyle.first { it == HintBarStyle.COMPACT })
+                }
+            }
 
             // Live reflection when Settings updates the provider.
             FakeFamilyPrefsProvider.theme = "LIGHT"
@@ -152,7 +158,10 @@ class FamilyPreferencesIntegrationTest {
 
     class FakeFamilyPrefsProvider : ContentProvider() {
         companion object {
+            @Volatile
             var theme: String = "SYSTEM"
+
+            @Volatile
             var hint: String = "DEFAULT"
         }
 

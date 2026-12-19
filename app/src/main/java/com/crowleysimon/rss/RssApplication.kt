@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
+import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.reader.PinnedImageStore
@@ -15,7 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class RssApplication : Application(), Configuration.Provider {
+class RssApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
@@ -35,6 +36,8 @@ class RssApplication : Application(), Configuration.Provider {
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
             .build()
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
 
     override fun onCreate() {
         // Ahead of super.onCreate(), which is where Hilt injects: if the DI
@@ -57,7 +60,6 @@ class RssApplication : Application(), Configuration.Provider {
             }
         }
         super.onCreate()
-        SingletonImageLoader.setSafe { imageLoader }
         applicationScope.launch {
             pinnedImages.sweep(repository.liveArticleIds().toSet())
         }

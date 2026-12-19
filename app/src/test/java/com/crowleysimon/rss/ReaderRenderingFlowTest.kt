@@ -151,7 +151,7 @@ class ReaderRenderingFlowTest {
         // The visit marked the article read, so the second open is under the All filter.
         openArticleUnderAll()
         composeRule.waitUntilExactlyOneExists(hasText(BODY, substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithContentDescription("A photo").assertDoesNotExist()
+        composeRule.waitUntilDoesNotExist(hasContentDescription("A photo"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -249,9 +249,11 @@ class ReaderRenderingFlowTest {
     /** The default Unread filter, first row. */
     private fun openArticleUnread() {
         openTimeline()
+        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
     }
 
@@ -268,6 +270,7 @@ class ReaderRenderingFlowTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
     }
 

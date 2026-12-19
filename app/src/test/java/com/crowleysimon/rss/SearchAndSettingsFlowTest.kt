@@ -226,10 +226,10 @@ class SearchAndSettingsFlowTest {
         // header: MainActivity reads the store and re-provides it to every screen.
         runBlocking { settings.setHintBarStyle(com.crowleysimon.rss.settings.HintBarStyle.OFF) }
         composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Refresh").assertDoesNotExist()
+        composeRule.waitUntilDoesNotExist(hasText("Refresh"), timeoutMillis = 5_000)
 
         openSettings()
+        composeRule.waitUntilExactlyOneExists(hasText("2 Hint bar: Off"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("2 Hint bar: Off").assertIsDisplayed()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
@@ -238,6 +238,7 @@ class SearchAndSettingsFlowTest {
         goBack()
         goBack()
         composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Refresh").assertIsDisplayed()
     }
 
