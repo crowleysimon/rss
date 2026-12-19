@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -114,8 +115,11 @@ class SpeechReleaseFlowTest {
         // "First speech article" is the newer of the two, so the older one is to the Left.
         // If the speaker were shared, the first one's text would be replayed here; the
         // factory has to hand out a fresh one.
+        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitUntilDoesNotExist(hasText("Speaking…"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("Second speech article"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isEnabled(), timeoutMillis = 5_000)
         startSpeaking()
 
         assertEquals(
