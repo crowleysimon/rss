@@ -42,6 +42,7 @@ android {
         applicationId = "com.crowleysimon.rss"
         minSdk = 34
         targetSdk = 37
+        ksp { arg("room.schemaLocation", "$projectDir/schemas") }
         versionCode = 2
         versionName = "1.1"
         manifestPlaceholders["sentryDsn"] = sentryProperty("sentry.dsn")
@@ -97,6 +98,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+    sourceSets {
+        named("test") {
+            resources.srcDir("$projectDir/schemas")
         }
     }
 }
@@ -193,6 +199,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.androidx.room.testing)
+    testImplementation("androidx.room:room-migration:2.8.5")
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.hilt.android.testing)

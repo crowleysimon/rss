@@ -49,7 +49,6 @@ class FakeRefresher : Refresher {
 class FakeRefreshScheduler : RefreshScheduler {
     override fun schedulePeriodic() = Unit
 
-    override fun refreshNow() = Unit
 }
 
 class FakeArticleNotifier : ArticleNotifier {

@@ -37,7 +37,7 @@ class FeedlySearchClient(
                 if (!response.isSuccessful) {
                     throw IllegalStateException("Feedly HTTP ${response.code}")
                 }
-                parse(response.body.string())
+                parse(response.body.readCapped(MAX_BODY_BYTES, "Feedly response"))
             }
         }
 
@@ -52,6 +52,7 @@ class FeedlySearchClient(
             if (!isHttpUrl(feedUrl)) continue
             val title = entry.text("title")?.trim().orEmpty()
             if (title.isEmpty()) continue
+            if (parsed.size == RESULT_COUNT) break
             if (!seen.add(FeedUrl.normalize(feedUrl))) continue
             parsed += FeedSearchResult(
                 feedUrl = feedUrl,
@@ -82,6 +83,7 @@ class FeedlySearchClient(
         val DEFAULT_BASE_URL: HttpUrl = "https://cloud.feedly.com/v3/search/feeds".toHttpUrl()
 
         private const val FEED_PREFIX = "feed/"
+        const val MAX_BODY_BYTES: Long = 1024L * 1024
         private const val RESULT_COUNT = 20
     }
 }

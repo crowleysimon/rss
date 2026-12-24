@@ -17,7 +17,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): RssDatabase =
-        Room.databaseBuilder(context, RssDatabase::class.java, "rss.db").build()
+        Room.databaseBuilder(context, RssDatabase::class.java, "rss.db")
+            .addMigrations(com.crowleysimon.rss.data.DatabaseMigrations.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideDao(database: RssDatabase): RssDao = database.rssDao()

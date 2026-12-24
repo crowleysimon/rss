@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.crowleysimon.rss.network.FeedUrl
 
 @Entity(
     tableName = "feeds",
@@ -15,12 +16,13 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.SET_NULL,
         ),
     ],
-    indices = [Index("folderId")],
+    indices = [Index("folderId"), Index(value = ["canonicalFeedUrl"], unique = true)],
 )
 data class FeedEntity(
     @PrimaryKey val id: String,
     val title: String,
     val feedUrl: String,
+    val canonicalFeedUrl: String = FeedUrl.normalize(feedUrl),
     val siteUrl: String?,
     val description: String?,
     val iconUrl: String?,
@@ -33,4 +35,5 @@ data class FeedEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
+    val titleCustomized: Boolean = false,
 )

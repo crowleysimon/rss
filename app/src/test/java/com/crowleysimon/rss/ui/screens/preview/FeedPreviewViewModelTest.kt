@@ -223,15 +223,15 @@ class FeedPreviewViewModelTest {
 
     @Test
     fun `two subscribe calls fired before either completes add only one feed`() = runTest {
-        // Hold the insert so the second call genuinely overlaps the first after
-        // both have passed the existence check. Without a re-entry guard both
-        // would insert, because the DAO has no unique URL constraint.
+        // Suspend inside the canonical insert transaction so the calls genuinely overlap.
+        // Re-entry suppression is still the UI contract, with the unique persisted key
+        // both have passed the old existence check. Canonical persistence closes that race.
         val gate = CompletableDeferred<Unit>()
         val delegate = database.rssDao()
         val gatedDao = object : RssDao by delegate {
-            override suspend fun upsertFeed(feed: FeedEntity) {
+            override suspend fun insertFeedIfAbsent(feed: FeedEntity): Boolean {
                 gate.await()
-                delegate.upsertFeed(feed)
+                return delegate.insertFeedIfAbsent(feed)
             }
         }
         val refresher = RecordingRefresher()

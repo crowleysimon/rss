@@ -1,5 +1,6 @@
 package com.crowleysimon.rss.feed
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +19,7 @@ class OpmlCodecTest {
     """.trimIndent()
 
     @Test
-    fun `parses folders and ungrouped feeds`() {
+    fun `parses folders and ungrouped feeds`() = runTest {
         val document = OpmlCodec.parse(sample)
 
         assertEquals(1, document.folders.size)
@@ -29,7 +30,7 @@ class OpmlCodecTest {
     }
 
     @Test
-    fun `round-trips through write`() {
+    fun `round-trips through write`() = runTest {
         val document = OpmlCodec.parse(sample)
         val reparsed = OpmlCodec.parse(OpmlCodec.write(document))
 

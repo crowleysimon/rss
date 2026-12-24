@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.ArticleFilter
+import com.crowleysimon.rss.data.OfflineState
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.reader.ArticleBlock
 import com.crowleysimon.rss.reader.ArticleLink
@@ -24,7 +25,9 @@ import com.crowleysimon.rss.ui.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -210,57 +213,51 @@ class ReaderViewModel @Inject constructor(
         }
         val urls = _blocks.value.filterIsInstance<ArticleBlock.Image>().map { it.url }.distinct()
         _savingOffline.value = true
-        viewModelScope.launch {
-            repository.setSavedOffline(entity.id, true)
-            try {
-                val result = pinnedImages.pin(entity.id, urls)
-                _status.value = if (result.failed > 0) {
-                    ReaderStatus(
-                        UiText.Label(
-                            R.string.status_saved_offline_summary,
-                            listOf(
-                                UiText.Label(R.string.status_saved_offline),
-                                imagesFailed(result.failed),
-                            ),
-                        ),
-                        isError = true,
-                    )
-                } else {
-                    ReaderStatus(UiText.Label(R.string.status_saved_offline))
-                }
-                _article.value?.let { render(it) }
-            } finally {
-                _savingOffline.value = false
-            }
-        }
+        viewModelScope.launch { pinForOffline(entity, urls, retry = false) }
     }
 
     fun retryMissingImages() {
         val entity = _article.value ?: return
-        if (!entity.savedOffline || _savingOffline.value) return
+        if (!entity.savedOffline && entity.offlineState != OfflineState.PARTIAL) return
+        if (_savingOffline.value) return
         val urls = _blocks.value.filterIsInstance<ArticleBlock.Image>().map { it.url }.distinct()
         _savingOffline.value = true
-        viewModelScope.launch {
-            try {
-                val result = pinnedImages.pin(entity.id, urls)
-                _status.value = if (result.failed > 0) {
-                    ReaderStatus(
-                        UiText.Label(
-                            R.string.status_saved_offline_summary,
-                            listOf(
-                                UiText.Label(R.string.status_retry_failed),
-                                imagesMissing(result.failed),
-                            ),
+        viewModelScope.launch { pinForOffline(entity, urls, retry = true) }
+    }
+
+    private suspend fun pinForOffline(entity: ArticleEntity, urls: List<String>, retry: Boolean) {
+        try {
+            repository.setOfflineState(entity.id, OfflineState.SAVING, false)
+            val result = pinnedImages.pin(entity.id, urls)
+            repository.setOfflineState(
+                entity.id,
+                if (result.failed > 0) OfflineState.PARTIAL else OfflineState.SAVED,
+                result.failed == 0,
+            )
+            _status.value = if (result.failed > 0) {
+                ReaderStatus(
+                    UiText.Label(
+                        R.string.status_saved_offline_summary,
+                        listOf(
+                            UiText.Label(R.string.status_saved_offline),
+                            if (retry) imagesMissing(result.failed) else imagesFailed(result.failed),
                         ),
-                        isError = true,
-                    )
-                } else {
-                    ReaderStatus(UiText.Label(R.string.status_images_saved))
-                }
-                render(entity)
-            } finally {
-                _savingOffline.value = false
+                    ),
+                    isError = true,
+                )
+            } else {
+                ReaderStatus(UiText.Label(if (retry) R.string.status_images_saved else R.string.status_saved_offline))
             }
+            _article.value?.let { render(it) }
+        } catch (cancellation: CancellationException) {
+            withContext(NonCancellable) {
+                repository.setOfflineState(entity.id, OfflineState.PARTIAL, false)
+            }
+            throw cancellation
+        } catch (_: Exception) {
+            repository.setOfflineState(entity.id, OfflineState.PARTIAL, false)
+        } finally {
+            _savingOffline.value = false
         }
     }
 

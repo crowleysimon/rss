@@ -140,6 +140,8 @@ class MockFeedRefreshFlowTest {
 
         // Real parsed titles, newest first. The feed name rides on every row, so match
         // the article titles exactly and check the feed label through the row they share.
+        // Room may deliver the summary before the article-flow invalidation is composed.
+        composeRule.waitUntilExactlyOneExists(hasText("Served article one"), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Served article one").assertIsDisplayed()
         composeRule.onNodeWithText("Served article two").assertIsDisplayed()
         assertEquals(

@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleFilter
+import com.crowleysimon.rss.data.OfflineState
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.components.HintBar
@@ -113,7 +114,7 @@ fun ArticleActionsScreen(
                 viewModel.toggleSavedOffline()
             },
         )
-        if (article?.savedOffline == true && missingImages > 0) {
+        if ((article?.savedOffline == true || article?.offlineState == OfflineState.PARTIAL) && missingImages > 0) {
             add(
                 ArticleAction(
                     "retry-images",

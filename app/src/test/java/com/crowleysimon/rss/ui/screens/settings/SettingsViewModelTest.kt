@@ -59,7 +59,6 @@ class SettingsViewModelTest {
             periodicCalls++
         }
 
-        override fun refreshNow() = Unit
     }
 
     @Before

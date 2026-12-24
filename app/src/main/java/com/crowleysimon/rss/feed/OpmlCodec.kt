@@ -1,5 +1,7 @@
 package com.crowleysimon.rss.feed
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -12,14 +14,30 @@ data class OpmlFolder(val name: String, val feeds: List<OpmlFeed>)
 data class OpmlDocument(val folders: List<OpmlFolder>, val ungrouped: List<OpmlFeed>)
 
 object OpmlCodec {
-    fun parse(xml: String): OpmlDocument {
+    suspend fun parse(xml: String): OpmlDocument {
         val document = Jsoup.parse(xml, "", Parser.xmlParser())
         val body = document.selectFirst("body") ?: return OpmlDocument(emptyList(), emptyList())
+        require(document.select("outline[xmlUrl]").size <= MAX_FEEDS) {
+            "OPML contains too many feeds (maximum $MAX_FEEDS)"
+        }
+        val candidates = body.children().filter { it.tagName().equals("outline", ignoreCase = true) }
+        require(candidates.size <= MAX_FOLDERS) { "OPML contains too many folders (maximum $MAX_FOLDERS)" }
         val folders = mutableListOf<OpmlFolder>()
         val ungrouped = mutableListOf<OpmlFeed>()
 
-        body.children().forEach { outline ->
-            if (!outline.tagName().equals("outline", ignoreCase = true)) return@forEach
+        fun checkDepth(element: Element) {
+            var depth = 0
+            var ancestor: Element? = element
+            while (ancestor?.tagName()?.equals("outline", ignoreCase = true) == true) {
+                depth++
+                require(depth <= MAX_DEPTH) { "OPML outlines nest too deeply" }
+                ancestor = ancestor.parent()
+            }
+        }
+        document.select("outline").forEach(::checkDepth)
+
+        candidates.forEach { outline ->
+            currentCoroutineContext().ensureActive()
             val directUrl = outline.attr("xmlUrl").takeIf { it.isNotBlank() }
             if (directUrl != null) {
                 ungrouped += outline.toFeed(directUrl)
@@ -27,6 +45,7 @@ object OpmlCodec {
                 val feeds = outline.children()
                     .filter { it.tagName().equals("outline", ignoreCase = true) }
                     .mapNotNull { child ->
+                        currentCoroutineContext().ensureActive()
                         val url = child.attr("xmlUrl").takeIf { it.isNotBlank() }
                             ?: return@mapNotNull null
                         child.toFeed(url)
@@ -35,6 +54,14 @@ object OpmlCodec {
             }
         }
         return OpmlDocument(folders, ungrouped)
+    }
+
+    /** Flattened, canonical subscription set used by the root-and-add import route. */
+    suspend fun parseImports(xml: String): Set<String> {
+        val document = parse(xml)
+        val urls = (document.folders.flatMap { it.feeds } + document.ungrouped).map { it.xmlUrl }
+        require(urls.size <= MAX_FEEDS) { "OPML contains too many feeds" }
+        return urls.map { com.crowleysimon.rss.network.FeedUrl.normalize(it) }.toCollection(LinkedHashSet())
     }
 
     fun write(document: OpmlDocument, title: String = "RSS subscriptions"): String {
@@ -72,4 +99,8 @@ object OpmlCodec {
         feed.htmlUrl?.let { outline.attr("htmlUrl", it) }
         return outline
     }
+
+    const val MAX_FEEDS = 5_000
+    const val MAX_FOLDERS = 1_000
+    const val MAX_DEPTH = 32
 }

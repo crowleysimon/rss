@@ -8,7 +8,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.reader.PinnedImageStore
+import com.crowleysimon.rss.reader.OfflineSaveRecovery
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
 import javax.inject.Inject
@@ -27,7 +27,7 @@ class RssApplication : Application(), Configuration.Provider, SingletonImageLoad
     lateinit var repository: RssRepository
 
     @Inject
-    lateinit var pinnedImages: PinnedImageStore
+    lateinit var offlineRecovery: OfflineSaveRecovery
 
     @Inject
     lateinit var applicationScope: CoroutineScope
@@ -61,7 +61,7 @@ class RssApplication : Application(), Configuration.Provider, SingletonImageLoad
         }
         super.onCreate()
         applicationScope.launch {
-            pinnedImages.sweep(repository.liveArticleIds().toSet())
+            offlineRecovery.recoverInterruptedSaves()
         }
     }
 }

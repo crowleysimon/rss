@@ -141,7 +141,7 @@ class RssRepositoryTest {
             retentionCap = 500,
         )
 
-        assertEquals(0, newCount)
+        assertEquals(RefreshOutcome.FailedNotDestructive, newCount)
         val updated = repository.getFeed(feedId)!!
         assertEquals("Example", updated.title)
         assertNull(updated.siteUrl)
@@ -165,7 +165,7 @@ class RssRepositoryTest {
             retentionCap = 500,
         )
 
-        assertEquals(0, newCount)
+        assertEquals(RefreshOutcome.Updated(0), newCount)
         val updated = repository.getFeed(feedId)!!
         assertEquals("Fresh", updated.title)
         assertEquals("success", updated.lastResult)
@@ -220,7 +220,7 @@ class RssRepositoryTest {
             retentionCap = 500,
         )
 
-        assertEquals(1, newCount)
+        assertEquals(RefreshOutcome.Updated(1), newCount)
         assertEquals(1, repository.observeTimeline(ArticleFilter.ALL, feedId, null).first().size)
     }
 

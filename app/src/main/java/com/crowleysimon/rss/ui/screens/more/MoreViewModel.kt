@@ -8,10 +8,12 @@ import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.feed.OpmlCodec
 import com.crowleysimon.rss.feed.OpmlExporter
+import com.crowleysimon.rss.feed.OpmlFileReader
 import com.crowleysimon.rss.feed.OpmlImporter
 import com.crowleysimon.rss.ui.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.withContext
 class MoreViewModel @Inject constructor(
     private val repository: RssRepository,
     private val importer: OpmlImporter,
+    private val opmlReader: OpmlFileReader = OpmlFileReader(),
     private val exporter: OpmlExporter,
 ) : ViewModel() {
     // A UiText, not a formatted String: the copy lives in strings.xml and the Composable
@@ -73,25 +76,19 @@ class MoreViewModel @Inject constructor(
 
     fun importOpml(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
-            val summary = withContext(Dispatchers.IO) {
-                runCatching {
-                    val xml = resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("Could not read file")
-                    importer.import(OpmlCodec.parse(xml))
-                }
+            try {
+                val summary = withContext(Dispatchers.IO) { importer.import(OpmlCodec.parse(opmlReader.read(resolver, uri))) }
+                _statusOk.value = true
+                _status.value = UiText.Label(
+                    R.string.status_imported_summary,
+                    listOf(imported(summary.added), skipped(summary.skipped)),
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _statusOk.value = false
+                _status.value = UiText.Label(R.string.status_import_failed)
             }
-            summary
-                .onSuccess {
-                    _statusOk.value = true
-                    _status.value = UiText.Label(
-                        R.string.status_imported_summary,
-                        listOf(imported(it.added), skipped(it.skipped)),
-                    )
-                }
-                .onFailure {
-                    _statusOk.value = false
-                    _status.value = UiText.Label(R.string.status_import_failed)
-                }
         }
     }
 
