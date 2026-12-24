@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -121,6 +122,112 @@ class RefreshPersistenceTest {
             assertEquals(failure, null, repository.getFeed(feedId)!!.siteUrl)
             db.openHelper.writableDatabase.execSQL("DROP TRIGGER $trigger")
         }
+    }
+
+    @Test fun `blank guids never merge different links and preserve independent local state`() = runTest {
+        for ((index, guid) in listOf("", " \t").withIndex()) {
+            val repository = repository()
+            val feedId = repository.addFeed("News", "https://$index.example/feed", null, null, null, null)
+            val items = listOf(
+                article(guid, "https://$index.example/first"),
+                article(guid, "https://$index.example/second"),
+            )
+
+            assertEquals(RefreshOutcome.Updated(2), refresh(repository, feedId, items))
+            val before = db.rssDao().articlesForFeed(feedId)
+            assertEquals(2, before.size)
+            assertTrue(before.all { it.guid == null })
+            val first = before.single { it.link!!.endsWith("first") }
+            val second = before.single { it.link!!.endsWith("second") }
+            repository.setRead(first.id, true)
+            repository.setStarred(second.id, true)
+
+            assertEquals(RefreshOutcome.Updated(0), refresh(repository, feedId, items))
+            val after = db.rssDao().articlesForFeed(feedId)
+            assertEquals(before.map { it.id }.toSet(), after.map { it.id }.toSet())
+            assertTrue(repository.getArticle(first.id)!!.read)
+            assertTrue(repository.getArticle(second.id)!!.starred)
+            assertFalse(repository.getArticle(first.id)!!.starred)
+            assertFalse(repository.getArticle(second.id)!!.read)
+            assertEquals(2, after.map { it.canonicalLink }.toSet().size)
+        }
+    }
+
+    @Test fun `established link alias survives link and guid transitions`() = runTest {
+        val repository = repository()
+        val feedId = repository.addFeed("News", "https://example.org/feed", null, null, null, null)
+        val original = "https://example.com/story/"
+        val moved = "https://example.com/moved"
+        refresh(repository, feedId, listOf(article("guid-one", original)))
+        val id = db.rssDao().articlesForFeed(feedId).single().id
+        repository.setRead(id, true)
+        repository.setStarred(id, true)
+        repository.setSavedOffline(id, true)
+
+        refresh(repository, feedId, listOf(article("guid-one", moved)))
+        assertEquals(moved, repository.getArticle(id)!!.link)
+        assertEquals("https://example.com/story", repository.getArticle(id)!!.canonicalLink)
+
+        refresh(repository, feedId, listOf(article("guid-two", original)))
+        val remaining = db.rssDao().articlesForFeed(feedId)
+        assertEquals(1, remaining.size)
+        val article = remaining.single()
+        assertEquals(id, article.id)
+        assertEquals("guid-two", article.guid)
+        assertEquals(original, article.link)
+        assertEquals("https://example.com/story", article.canonicalLink)
+        assertTrue(article.read && article.starred && article.savedOffline)
+    }
+
+    @Test fun `matching guid and canonical siblings reconcile all local state`() = runTest {
+        val repository = repository()
+        val feedId = repository.addFeed("News", "https://example.org/feed", null, null, null, null)
+        suspend fun insert(id: String, guid: String, link: String, read: Boolean, starred: Boolean, saved: Boolean, text: String, editedAt: Long) {
+            repository.upsertArticle(ArticleEntity(
+                id = id, feedId = feedId, guid = guid, title = id, author = null, link = link,
+                publishedAt = null, feedHtml = null, extractedText = text, imageUrl = null,
+                read = read, starred = starred, savedOffline = saved, firstSeenAt = 1, updatedAt = editedAt,
+            ))
+        }
+        insert("stable", "guid-one", "https://example.com/first", true, false, false, "old", 1)
+        insert("alias", "guid-old", "https://example.com/second", false, true, true, "latest", 2)
+
+        refresh(repository, feedId, listOf(article("guid-one", "https://example.com/second")))
+
+        val remaining = db.rssDao().articlesForFeed(feedId).single()
+        assertEquals("stable", remaining.id)
+        assertEquals("https://example.com/first", remaining.canonicalLink)
+        assertEquals("https://example.com/second", remaining.link)
+        assertTrue(remaining.read && remaining.starred && !remaining.savedOffline)
+        assertEquals(OfflineState.PARTIAL, remaining.offlineState)
+        assertEquals("latest", remaining.extractedText)
+    }
+
+    @Test fun `clearing cache retains text for active offline states and starred articles`() = runTest {
+        val repository = repository()
+        val feedId = repository.addFeed("News", "https://example.org/feed", null, null, null, null)
+        val states = listOf(
+            Triple("saving", OfflineState.SAVING, false),
+            Triple("partial", OfflineState.PARTIAL, false),
+            Triple("saved", OfflineState.SAVED, true),
+            Triple("starred", OfflineState.NONE, false),
+            Triple("ordinary", OfflineState.NONE, false),
+        )
+        for ((id, state, saved) in states) {
+            repository.upsertArticle(ArticleEntity(
+                id = id, feedId = feedId, guid = id, title = id, author = null, link = null,
+                publishedAt = null, feedHtml = null, extractedText = id, imageUrl = null,
+                read = false, starred = id == "starred", savedOffline = saved,
+                firstSeenAt = 1, updatedAt = 1, offlineState = state,
+            ))
+        }
+
+        repository.clearCachedText()
+
+        for (id in listOf("saving", "partial", "saved", "starred")) {
+            assertEquals(id, repository.getArticle(id)!!.extractedText)
+        }
+        assertNull(repository.getArticle("ordinary")!!.extractedText)
     }
 
     @Test fun `subscription canonicalizes deduplicates and restores tombstone with local state`() = runTest {

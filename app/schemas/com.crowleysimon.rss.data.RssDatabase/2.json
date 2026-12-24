@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "9ff7879ce4d266a2889aadf3bf0c993a",
+    "identityHash": "86f820f4a92a522f1e7ccf737f4456f4",
     "entities": [
       {
         "tableName": "folders",
@@ -332,13 +332,13 @@
           },
           {
             "name": "index_articles_feedId_canonicalLink",
-            "unique": false,
+            "unique": true,
             "columnNames": [
               "feedId",
               "canonicalLink"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_articles_feedId_canonicalLink` ON `${TABLE_NAME}` (`feedId`, `canonicalLink`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_articles_feedId_canonicalLink` ON `${TABLE_NAME}` (`feedId`, `canonicalLink`)"
           }
         ],
         "foreignKeys": [
@@ -358,7 +358,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9ff7879ce4d266a2889aadf3bf0c993a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '86f820f4a92a522f1e7ccf737f4456f4')"
     ]
   }
 }

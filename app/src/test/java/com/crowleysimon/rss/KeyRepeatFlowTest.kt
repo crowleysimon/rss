@@ -667,7 +667,7 @@ class KeyRepeatFlowTest {
         guid = id,
         title = title,
         author = null,
-        link = "https://repeat.example/a",
+        link = "https://repeat.example/articles/$id",
         publishedAt = publishedAt,
         feedHtml = "<p>Readable body for the repeat test.</p>",
         extractedText = null,

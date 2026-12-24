@@ -25,20 +25,7 @@ class DatabaseMigrationTest {
 
     @Test fun `v1 migration merges duplicate feeds articles and tombstones with local state`() {
         val name = "rss-v1-migration"
-        context.deleteDatabase(name)
-        val schema = SchemaBundle.deserialize(checkNotNull(checkNotNull(javaClass.classLoader)
-            .getResourceAsStream("com.crowleysimon.rss.data.RssDatabase/1.json")))
-        val callback = object : SupportSQLiteOpenHelper.Callback(1) {
-            override fun onCreate(db: SupportSQLiteDatabase) {
-                schema.database.buildCreateQueries().forEach(db::execSQL)
-                // Same raw identity, no primary-key collision, but a later extraction is kept.
-                db.execSQL("PRAGMA user_version = 1")
-            }
-            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-        }
-        FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(callback).build(),
-        ).writableDatabase.apply {
+        val database = migrate(name) {
             insertFeed("older", "https://Example.com/feed", deletedAt = null)
             insertFeed("newer", "https://example.com/feed/", deletedAt = null, createdAt = 2)
             insertFeed("removed", "https://example.com/feed", deletedAt = 3)
@@ -49,11 +36,8 @@ class DatabaseMigrationTest {
             insertFeed("tomb-new", "https://example.com/archive/", deletedAt = 3)
             insertArticle("archive-old", "tomb-old")
             insertArticle("archive-new", "tomb-new")
-            close()
         }
-        val database = Room.databaseBuilder(context, RssDatabase::class.java, name)
-            .addMigrations(DatabaseMigrations.MIGRATION_1_2).allowMainThreadQueries().build()
-        val migrated = database.openHelper.writableDatabase // Runs production migration and Room's v2 validation.
+        val migrated = database.openHelper.writableDatabase
         assertEquals(2, migrated.count("SELECT COUNT(*) FROM feeds"))
         assertEquals(1, migrated.count("SELECT COUNT(*) FROM feeds WHERE deletedAt IS NULL"))
         assertTrue(migrated.query("PRAGMA foreign_key_check").use { !it.moveToFirst() })
@@ -82,12 +66,86 @@ class DatabaseMigrationTest {
         context.deleteDatabase(name)
     }
 
+    @Test fun `v1 migration merges transitive guid link groups and preserves distinct blank guid articles`() {
+        val name = "rss-v1-transitive-migration"
+        val database = migrate(name) {
+            insertFeed("feed", "https://example.com/feed", deletedAt = null)
+            insertArticle("article-a", "feed", guid = "guid-one", link = "https://example.com/X", title = "A",
+                author = "Author A", feedHtml = "A body", image = "A image", read = 1, starred = 1, saved = 1,
+                extracted = "old extraction", firstSeenAt = 1, updatedAt = 10)
+            insertArticle("article-b", "feed", guid = "guid-one", link = "https://example.com/Y", title = "B",
+                firstSeenAt = 2, updatedAt = 20)
+            insertArticle("article-c", "feed", guid = "guid-two", link = "https://example.com/Y/", title = "C",
+                author = "Author C", feedHtml = "C body", image = "C image", extracted = "latest extraction",
+                firstSeenAt = 3, updatedAt = 30)
+            insertArticle("different", "feed", guid = "different", link = "https://example.com/different",
+                extracted = "keep different", firstSeenAt = 4, updatedAt = 40)
+            insertArticle("blank", "feed", guid = "", link = "https://example.com/blank", firstSeenAt = 5)
+            insertArticle("whitespace", "feed", guid = " \t", link = "https://example.com/whitespace", firstSeenAt = 6)
+        }
+        val migrated = database.openHelper.writableDatabase
+
+        assertEquals(4, migrated.count("SELECT COUNT(*) FROM articles"))
+        assertEquals(0, migrated.count("SELECT COUNT(*) FROM articles WHERE id IN ('article-a', 'article-b')"))
+        migrated.query("SELECT guid, title, author, link, canonicalLink, feedHtml, imageUrl, extractedText, read, starred, savedOffline, offlineState, firstSeenAt, updatedAt FROM articles WHERE id = 'article-c'").use { row ->
+            assertTrue(row.moveToFirst())
+            assertEquals(
+                listOf("guid-two", "C", "Author C", "https://example.com/Y/", "https://example.com/X",
+                    "C body", "C image", "latest extraction", "1", "1", "0", "partial", "1", "30"),
+                (0 until row.columnCount).map { row.getString(it) },
+            )
+        }
+        assertEquals(1, migrated.count("SELECT COUNT(*) FROM articles WHERE id = 'different' AND extractedText = 'keep different'"))
+        assertEquals(2, migrated.count("SELECT COUNT(*) FROM articles WHERE id IN ('blank', 'whitespace') AND guid IS NULL"))
+        assertTrue(migrated.query("PRAGMA foreign_key_check").use { !it.moveToFirst() })
+        assertEquals(1, migrated.count("SELECT COUNT(*) FROM articles WHERE feedId = 'feed' AND canonicalLink = 'https://example.com/X'"))
+        database.close()
+        context.deleteDatabase(name)
+    }
+
+    private fun migrate(name: String, seed: SupportSQLiteDatabase.() -> Unit): RssDatabase {
+        context.deleteDatabase(name)
+        val schema = SchemaBundle.deserialize(checkNotNull(checkNotNull(javaClass.classLoader)
+            .getResourceAsStream("com.crowleysimon.rss.data.RssDatabase/1.json")))
+        val callback = object : SupportSQLiteOpenHelper.Callback(1) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                schema.database.buildCreateQueries().forEach(db::execSQL)
+                db.execSQL("PRAGMA user_version = 1")
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(callback).build(),
+        ).writableDatabase.apply {
+            seed()
+            close()
+        }
+        return Room.databaseBuilder(context, RssDatabase::class.java, name)
+            .addMigrations(DatabaseMigrations.MIGRATION_1_2).allowMainThreadQueries().build()
+            .also { it.openHelper.writableDatabase } // Production migration and Room's v2 validation.
+    }
+
     private fun SupportSQLiteDatabase.insertFeed(id: String, url: String, deletedAt: Long?, createdAt: Long = 1) {
         execSQL("INSERT INTO feeds(id,title,feedUrl,siteUrl,description,iconUrl,folderId,lastFetchedAt,lastResult,etag,lastModified,errorMessage,createdAt,updatedAt,deletedAt) VALUES(?,?,?,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?,?,?)", arrayOf<Any?>(id, id, url, createdAt, deletedAt ?: createdAt, deletedAt))
     }
 
-    private fun SupportSQLiteDatabase.insertArticle(id: String, feedId: String, read: Int = 0, starred: Int = 0, saved: Int = 0, extracted: String? = null) {
-        execSQL("INSERT INTO articles(id,feedId,guid,title,author,link,publishedAt,feedHtml,extractedText,imageUrl,read,starred,savedOffline,firstSeenAt,updatedAt) VALUES(?,?,?,?,NULL,?,NULL,NULL,?,NULL,?,?,?,1,?)", arrayOf<Any?>(id, feedId, id, id, if (id == "article-removed") "https://example.com/removed" else "https://example.com/story/", extracted, read, starred, saved, if (extracted != null) 2 else 1))
+    private fun SupportSQLiteDatabase.insertArticle(
+        id: String,
+        feedId: String,
+        read: Int = 0,
+        starred: Int = 0,
+        saved: Int = 0,
+        extracted: String? = null,
+        guid: String? = id,
+        link: String = if (id == "article-removed") "https://example.com/removed" else "https://example.com/story/",
+        title: String = id,
+        author: String? = null,
+        feedHtml: String? = null,
+        image: String? = null,
+        firstSeenAt: Long = 1,
+        updatedAt: Long = if (extracted != null) 2 else 1,
+    ) {
+        execSQL("INSERT INTO articles(id,feedId,guid,title,author,link,publishedAt,feedHtml,extractedText,imageUrl,read,starred,savedOffline,firstSeenAt,updatedAt) VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?)", arrayOf<Any?>(id, feedId, guid, title, author, link, feedHtml, extracted, image, read, starred, saved, firstSeenAt, updatedAt))
     }
 
     private fun SupportSQLiteDatabase.count(sql: String) = query(sql).use { it.moveToFirst(); it.getInt(0) }

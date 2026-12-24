@@ -123,7 +123,7 @@ class RssRepository @Inject constructor(
     private fun ParsedArticle.toEntity(feedId: String, fetchedAt: Long) = ArticleEntity(
         id = articleId(feedId, this),
         feedId = feedId,
-        guid = guid,
+        guid = guid?.takeUnless(String::isBlank),
         title = title,
         author = author,
         link = link,

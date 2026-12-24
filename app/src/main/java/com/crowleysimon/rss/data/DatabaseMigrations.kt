@@ -9,11 +9,18 @@ object DatabaseMigrations {
         val id: String,
         val feedId: String,
         val guid: String?,
+        val title: String,
+        val author: String?,
+        val link: String?,
         val canonicalLink: String?,
+        val publishedAt: Long?,
+        val feedHtml: String?,
+        val extractedText: String?,
+        val imageUrl: String?,
         val read: Boolean,
         val starred: Boolean,
         val savedOffline: Boolean,
-        val extractedText: String?,
+        val firstSeenAt: Long,
         val updatedAt: Long,
     )
 
@@ -59,28 +66,14 @@ object DatabaseMigrations {
                 publishedAt, feedHtml, extractedText, imageUrl, read, starred, savedOffline,
                 firstSeenAt, updatedAt, CASE WHEN savedOffline != 0 THEN 'saved' ELSE 'none' END
                 FROM articles_v1""")
-            articles.groupBy { it.feedId to (it.canonicalLink ?: it.guid) }
-                .filterKeys { it.second != null }
-                .values.filter { it.size > 1 }
-                .forEach { duplicates ->
-                    // Favour the most recently edited extraction, but never lose another
-                    // duplicate's read/star flag while merging its history.
-                    val survivor = duplicates.maxWithOrNull(
-                        compareBy<LegacyArticle> { it.updatedAt }.thenBy { it.id },
-                    )!!
-                    val state = if (duplicates.all { it.savedOffline }) OfflineState.SAVED else
-                        if (duplicates.any { it.savedOffline }) OfflineState.PARTIAL else OfflineState.NONE
-                    db.execSQL("""UPDATE articles SET read = ?, starred = ?,
-                        extractedText = ?, savedOffline = ?, offlineState = ? WHERE id = ?""",
-                        arrayOf<Any?>(duplicates.any { it.read }, duplicates.any { it.starred },
-                            survivor.extractedText, state == OfflineState.SAVED, state, survivor.id))
-                    duplicates.filterNot { it.id == survivor.id }.forEach { duplicate ->
-                        db.execSQL("DELETE FROM articles WHERE id = ?", arrayOf(duplicate.id))
-                    }
+            connectedArticleGroups(articles).forEach { group ->
+                if (group.size > 1) {
+                    mergeArticles(db, group)
+                } else {
+                    val article = group.single()
+                    db.execSQL("UPDATE articles SET guid = ?, canonicalLink = ? WHERE id = ?",
+                        arrayOf(article.guid, article.canonicalLink, article.id))
                 }
-            articles.forEach { article ->
-                db.execSQL("UPDATE articles SET canonicalLink = ? WHERE id = ?",
-                    arrayOf(article.canonicalLink, article.id))
             }
             // Never remove a legacy parent while its original children still refer to it.
             // Both v2 copies are complete now, and dropping the old child first preserves
@@ -93,33 +86,74 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX index_articles_read ON articles(read)")
             db.execSQL("CREATE INDEX index_articles_starred ON articles(starred)")
             db.execSQL("CREATE INDEX index_articles_publishedAt ON articles(publishedAt)")
-            db.execSQL("CREATE INDEX index_articles_feedId_canonicalLink ON articles(feedId, canonicalLink)")
+            db.execSQL("CREATE UNIQUE INDEX index_articles_feedId_canonicalLink ON articles(feedId, canonicalLink)")
+        }
+
+        private fun mergeArticles(db: SupportSQLiteDatabase, duplicates: List<LegacyArticle>) {
+            // Newest presentation fields win deterministically. The oldest first-seen
+            // link remains the immutable alias, so a later old-link reference can return.
+            val survivor = duplicates.maxWithOrNull(
+                compareBy<LegacyArticle> { it.updatedAt }.thenBy { it.id },
+            )!!
+            val canonical = duplicates.filter { it.canonicalLink != null }
+                .minWithOrNull(compareBy(LegacyArticle::firstSeenAt, LegacyArticle::updatedAt, LegacyArticle::id))
+                ?.canonicalLink
+            // An older extraction must not be discarded merely because a refresh row is newer.
+            val extraction = duplicates.filter { it.extractedText != null }
+                .maxWithOrNull(compareBy(LegacyArticle::updatedAt, LegacyArticle::id))
+                ?.extractedText
+            val state = if (duplicates.all { it.savedOffline }) OfflineState.SAVED else
+                if (duplicates.any { it.savedOffline }) OfflineState.PARTIAL else OfflineState.NONE
+            db.execSQL("""UPDATE articles SET guid = ?, title = ?, author = ?, link = ?,
+                canonicalLink = ?, publishedAt = ?, feedHtml = ?, extractedText = ?, imageUrl = ?,
+                read = ?, starred = ?, savedOffline = ?, firstSeenAt = ?, updatedAt = ?, offlineState = ?
+                WHERE id = ?""", arrayOf<Any?>(survivor.guid, survivor.title, survivor.author, survivor.link,
+                canonical, survivor.publishedAt, survivor.feedHtml, extraction, survivor.imageUrl,
+                duplicates.any { it.read }, duplicates.any { it.starred }, state == OfflineState.SAVED,
+                duplicates.minOf { it.firstSeenAt }, survivor.updatedAt, state, survivor.id))
+            duplicates.filterNot { it.id == survivor.id }.forEach { duplicate ->
+                db.execSQL("DELETE FROM articles WHERE id = ?", arrayOf(duplicate.id))
+            }
         }
 
         private fun readArticles(db: SupportSQLiteDatabase) = db.query(
-            """SELECT id, feedId, guid, link, read, starred, savedOffline,
-                extractedText, updatedAt FROM articles_v1""",
+            """SELECT id, feedId, guid, title, author, link, publishedAt, feedHtml,
+                    extractedText, imageUrl, read, starred, savedOffline, firstSeenAt, updatedAt
+                FROM articles_v1 ORDER BY id""",
         ).use { cursor ->
             val id = cursor.getColumnIndexOrThrow("id")
             val feedId = cursor.getColumnIndexOrThrow("feedId")
             val guid = cursor.getColumnIndexOrThrow("guid")
+            val title = cursor.getColumnIndexOrThrow("title")
+            val author = cursor.getColumnIndexOrThrow("author")
             val link = cursor.getColumnIndexOrThrow("link")
+            val published = cursor.getColumnIndexOrThrow("publishedAt")
+            val html = cursor.getColumnIndexOrThrow("feedHtml")
+            val extracted = cursor.getColumnIndexOrThrow("extractedText")
+            val image = cursor.getColumnIndexOrThrow("imageUrl")
             val read = cursor.getColumnIndexOrThrow("read")
             val starred = cursor.getColumnIndexOrThrow("starred")
             val saved = cursor.getColumnIndexOrThrow("savedOffline")
-            val extracted = cursor.getColumnIndexOrThrow("extractedText")
+            val firstSeen = cursor.getColumnIndexOrThrow("firstSeenAt")
             val updated = cursor.getColumnIndexOrThrow("updatedAt")
             buildList {
                 while (cursor.moveToNext()) {
                     val articleLink = if (cursor.isNull(link)) null else cursor.getString(link)
                     add(LegacyArticle(
                         id = cursor.getString(id), feedId = cursor.getString(feedId),
-                        guid = if (cursor.isNull(guid)) null else cursor.getString(guid),
+                        guid = (if (cursor.isNull(guid)) null else cursor.getString(guid))
+                            ?.takeUnless(String::isBlank),
+                        title = cursor.getString(title),
+                        author = if (cursor.isNull(author)) null else cursor.getString(author),
+                        link = articleLink,
                         canonicalLink = articleLink?.let(FeedUrl::normalize),
+                        publishedAt = if (cursor.isNull(published)) null else cursor.getLong(published),
+                        feedHtml = if (cursor.isNull(html)) null else cursor.getString(html),
+                        extractedText = if (cursor.isNull(extracted)) null else cursor.getString(extracted),
+                        imageUrl = if (cursor.isNull(image)) null else cursor.getString(image),
                         read = cursor.getInt(read) != 0, starred = cursor.getInt(starred) != 0,
                         savedOffline = cursor.getInt(saved) != 0,
-                        extractedText = if (cursor.isNull(extracted)) null else cursor.getString(extracted),
-                        updatedAt = cursor.getLong(updated),
+                        firstSeenAt = cursor.getLong(firstSeen), updatedAt = cursor.getLong(updated),
                     ))
                 }
             }
@@ -146,5 +180,34 @@ object DatabaseMigrations {
 
         private val CREATE_FEEDS = "CREATE TABLE feeds (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `canonicalFeedUrl` TEXT NOT NULL, `siteUrl` TEXT, `description` TEXT, `iconUrl` TEXT, `folderId` TEXT, `lastFetchedAt` INTEGER, `lastResult` TEXT, `etag` TEXT, `lastModified` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, `titleCustomized` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
         private val CREATE_ARTICLES = "CREATE TABLE articles (`id` TEXT NOT NULL, `feedId` TEXT NOT NULL, `guid` TEXT, `title` TEXT NOT NULL, `author` TEXT, `link` TEXT, `canonicalLink` TEXT, `publishedAt` INTEGER, `feedHtml` TEXT, `extractedText` TEXT, `imageUrl` TEXT, `read` INTEGER NOT NULL, `starred` INTEGER NOT NULL, `savedOffline` INTEGER NOT NULL, `firstSeenAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `offlineState` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`feedId`) REFERENCES `feeds`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+    }
+
+    /** Union typed identities within a feed; a GUID and URL that happen to be equal are unrelated. */
+    private fun connectedArticleGroups(articles: List<LegacyArticle>): List<List<LegacyArticle>> {
+        data class Identity(val feedId: String, val kind: String, val value: String)
+        val parent = IntArray(articles.size) { it }
+        fun root(index: Int): Int {
+            var current = index
+            while (parent[current] != current) {
+                parent[current] = parent[parent[current]]
+                current = parent[current]
+            }
+            return current
+        }
+        fun union(first: Int, second: Int) {
+            val a = root(first)
+            val b = root(second)
+            if (a != b) parent[maxOf(a, b)] = minOf(a, b)
+        }
+        val owners = mutableMapOf<Identity, Int>()
+        articles.forEachIndexed { index, article ->
+            listOfNotNull(
+                article.guid?.let { Identity(article.feedId, "guid", it) },
+                article.canonicalLink?.let { Identity(article.feedId, "link", it) },
+            ).forEach { identity ->
+                owners.put(identity, index)?.let { previous -> union(index, previous) }
+            }
+        }
+        return articles.indices.groupBy(::root).values.map { indices -> indices.map(articles::get) }
     }
 }

@@ -133,7 +133,7 @@ interface RssDao {
     )
     suspend fun liveArticleIds(): List<String>
 
-    @Query("SELECT * FROM articles WHERE feedId = :feedId AND guid IS NOT NULL AND guid = :guid LIMIT 1")
+    @Query("SELECT * FROM articles WHERE feedId = :feedId AND guid IS NOT NULL AND TRIM(guid) <> '' AND guid = :guid LIMIT 1")
     suspend fun articleByGuid(feedId: String, guid: String): ArticleEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -144,7 +144,7 @@ interface RssDao {
 
     @Query(
         """UPDATE articles SET guid = :guid, title = :title, author = :author, link = :link,
-            canonicalLink = COALESCE(:canonicalLink, canonicalLink), publishedAt = COALESCE(:publishedAt, publishedAt),
+            canonicalLink = COALESCE(canonicalLink, :canonicalLink), publishedAt = COALESCE(:publishedAt, publishedAt),
             feedHtml = COALESCE(:feedHtml, feedHtml), imageUrl = COALESCE(:imageUrl, imageUrl),
             updatedAt = :updatedAt WHERE id = :id""",
     )
@@ -185,6 +185,42 @@ interface RssDao {
     )
     suspend fun updateFeedFetchStatus(feedId: String, fetchedAt: Long, result: String, error: String?)
 
+    /** Merge both sides of a GUID/alias collision before removing the duplicate row. */
+    @Query(
+        """UPDATE articles SET
+            read = MAX(read, (SELECT read FROM articles WHERE id = :duplicateId)),
+            starred = MAX(starred, (SELECT starred FROM articles WHERE id = :duplicateId)),
+            extractedText = CASE
+                WHEN (SELECT updatedAt FROM articles WHERE id = :duplicateId) > updatedAt
+                THEN COALESCE((SELECT extractedText FROM articles WHERE id = :duplicateId), extractedText)
+                ELSE COALESCE(extractedText, (SELECT extractedText FROM articles WHERE id = :duplicateId)) END,
+            savedOffline = savedOffline AND (SELECT savedOffline FROM articles WHERE id = :duplicateId),
+            offlineState = CASE
+                WHEN offlineState = 'saving' OR (SELECT offlineState FROM articles WHERE id = :duplicateId) = 'saving'
+                THEN 'saving'
+                WHEN offlineState = 'saved'
+                    AND (SELECT offlineState FROM articles WHERE id = :duplicateId) = 'saved'
+                    AND savedOffline AND (SELECT savedOffline FROM articles WHERE id = :duplicateId)
+                THEN 'saved'
+                WHEN offlineState != 'none'
+                    OR (SELECT offlineState FROM articles WHERE id = :duplicateId) != 'none'
+                    OR savedOffline OR (SELECT savedOffline FROM articles WHERE id = :duplicateId)
+                THEN 'partial' ELSE 'none' END,
+            firstSeenAt = MIN(firstSeenAt, (SELECT firstSeenAt FROM articles WHERE id = :duplicateId)),
+            updatedAt = MAX(updatedAt, (SELECT updatedAt FROM articles WHERE id = :duplicateId))
+            WHERE id = :survivorId""",
+    )
+    suspend fun mergeArticleState(survivorId: String, duplicateId: String)
+
+    @Query("DELETE FROM articles WHERE id = :id")
+    suspend fun deleteArticle(id: String)
+
+    @Transaction
+    suspend fun reconcileArticle(survivorId: String, duplicateId: String) {
+        mergeArticleState(survivorId, duplicateId)
+        deleteArticle(duplicateId)
+    }
+
     @Transaction
     suspend fun applyRefreshResult(
         feedId: String,
@@ -216,7 +252,8 @@ interface RssDao {
                 ?.takeUnless { it in claimedLinks }
                 ?.let { articleByCanonicalLink(feedId, it) }
                 ?.takeUnless { it.id in claimedArticles }
-            val stableGuid = candidate.guid?.let { articleByGuid(feedId, it) }
+            val stableGuid = candidate.guid?.takeIf { it.isNotBlank() }
+                ?.let { articleByGuid(feedId, it) }
                 ?.takeUnless { it.id in claimedArticles }
             val old = direct ?: stableGuid ?: alias
             if (old == null) {
@@ -224,6 +261,21 @@ interface RssDao {
                     if (insertArticle(candidate) != -1L) newCount++
                 }
             } else {
+                // A candidate may independently match one row by stable GUID and another
+                // by old link. Reconcile every matching sibling, not just LIMIT 1, so
+                // read/star/offline/extraction history cannot be stranded on the loser.
+                val siblings = existing.values.filter { sibling ->
+                    sibling.id != old.id && sibling.id !in claimedArticles && (
+                        sibling.id == candidate.id ||
+                            (candidate.guid != null && sibling.guid == candidate.guid) ||
+                            (candidate.canonicalLink != null && sibling.canonicalLink == candidate.canonicalLink)
+                        )
+                }.sortedBy { it.id }
+                for (sibling in siblings) {
+                    reconcileArticle(old.id, sibling.id)
+                    claimedArticles += sibling.id
+                    sibling.canonicalLink?.let(claimedLinks::add)
+                }
                 claimedArticles += old.id
                 candidate.canonicalLink?.let(claimedLinks::add)
                 updateArticleNetwork(
@@ -410,7 +462,7 @@ interface RssDao {
     )
     suspend fun pruneArticles(feedId: String, keep: Int)
 
-    @Query("UPDATE articles SET extractedText = NULL WHERE savedOffline = 0 AND starred = 0")
+    @Query("UPDATE articles SET extractedText = NULL WHERE savedOffline = 0 AND starred = 0 AND offlineState NOT IN ('saving', 'partial')")
     suspend fun clearCachedText()
 
     @Query("SELECT COUNT(*) FROM articles WHERE starred = 1 OR savedOffline = 1")

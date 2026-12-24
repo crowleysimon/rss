@@ -21,7 +21,7 @@ import com.crowleysimon.rss.network.FeedUrl
         Index("read"),
         Index("starred"),
         Index("publishedAt"),
-        Index(value = ["feedId", "canonicalLink"]),
+        Index(value = ["feedId", "canonicalLink"], unique = true),
     ],
 )
 data class ArticleEntity(
@@ -31,6 +31,7 @@ data class ArticleEntity(
     val title: String,
     val author: String?,
     val link: String?,
+    /** First established link alias; [link] may evolve with the feed's current presentation URL. */
     val canonicalLink: String? = link?.let(FeedUrl::normalize),
     val publishedAt: Long?,
     val feedHtml: String?,
