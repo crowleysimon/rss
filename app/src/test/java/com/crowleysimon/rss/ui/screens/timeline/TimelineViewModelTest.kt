@@ -62,7 +62,6 @@ class TimelineViewModelTest {
 
     private class FakeScheduler : RefreshScheduler {
         override fun schedulePeriodic() = Unit
-        override fun refreshNow() = Unit
     }
 
     private class GatedRefresher : Refresher {

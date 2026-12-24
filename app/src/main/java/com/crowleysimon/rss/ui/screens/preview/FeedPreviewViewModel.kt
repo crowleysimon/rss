@@ -126,26 +126,19 @@ class FeedPreviewViewModel @Inject constructor(
         if (url.isBlank()) return
         subscribeJob = viewModelScope.launch {
             val normalized = FeedUrl.normalize(url)
-            val existing = repository.activeFeeds()
-                .firstOrNull { feed -> FeedUrl.normalize(feed.feedUrl) == normalized }
-            if (existing != null) {
-                onSubscribed(existing.id, true)
-                return@launch
-            }
-
             val siteUrl = _siteUrl.value
-            val feedId = repository.addFeed(
+            val subscription = repository.subscribe(
                 title = _title.value?.takeIf { it.isNotBlank() }
                     ?: FeedUrl.displayHost(siteUrl ?: url)
                     ?: url,
-                feedUrl = url,
+                feedUrl = normalized,
                 siteUrl = siteUrl,
                 description = _description.value,
                 iconUrl = _iconUrl.value,
                 folderId = null,
             )
-            onSubscribed(feedId, false)
-            refreshInBackground(feedId)
+            onSubscribed(subscription.feedId, !subscription.added)
+            if (subscription.added) refreshInBackground(subscription.feedId)
         }
     }
 

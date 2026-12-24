@@ -8,6 +8,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import coil3.SingletonImageLoader
 import com.crowleysimon.rss.data.ArticleEntity
+import com.crowleysimon.rss.data.OfflineState
 import com.crowleysimon.rss.work.RefreshWorker
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -71,7 +72,8 @@ class ApplicationStartupFlowTest {
                     imageUrl = null,
                     read = false,
                     starred = false,
-                    savedOffline = false,
+                    savedOffline = true,
+                    offlineState = OfflineState.SAVED,
                     firstSeenAt = now,
                     updatedAt = now,
                 ),
@@ -109,6 +111,52 @@ class ApplicationStartupFlowTest {
             app.imageLoader,
             SingletonImageLoader.get(app),
         )
+    }
+
+    @Test
+    fun theRealOnCreateKeepsAnInterruptedOfflineSaveRetryableNotComplete() {
+        val id = "startup-interrupted-offline"
+        runBlocking {
+            val feedId = app.repository.addFeed(
+                title = "Interrupted Offline Feed",
+                feedUrl = "https://interrupted-offline.example/feed.xml",
+                siteUrl = null,
+                description = null,
+                iconUrl = null,
+                folderId = null,
+            )
+            val now = System.currentTimeMillis()
+            app.repository.upsertArticle(
+                ArticleEntity(
+                    id = id,
+                    feedId = feedId,
+                    guid = id,
+                    title = "Interrupted save",
+                    author = null,
+                    link = null,
+                    publishedAt = now,
+                    feedHtml = "<p>Text</p>",
+                    extractedText = null,
+                    imageUrl = null,
+                    read = false,
+                    starred = false,
+                    savedOffline = true,
+                    offlineState = OfflineState.SAVING,
+                    firstSeenAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
+
+        app.onCreate()
+
+        awaitUntil("the durable saving state to become partial") {
+            runBlocking { app.repository.getArticle(id)?.offlineState == OfflineState.PARTIAL }
+        }
+        val recovered = runBlocking { app.repository.getArticle(id)!! }
+        assertEquals(OfflineState.PARTIAL, recovered.offlineState)
+        assertTrue("an interrupted save must not remain complete", !recovered.savedOffline)
+        assertTrue(runBlocking { app.repository.offlineArticleIds().contains(id) })
     }
 
     @Test

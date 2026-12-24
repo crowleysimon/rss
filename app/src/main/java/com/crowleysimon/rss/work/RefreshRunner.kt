@@ -1,6 +1,7 @@
 package com.crowleysimon.rss.work
 
 import com.crowleysimon.rss.data.FeedEntity
+import com.crowleysimon.rss.data.RefreshOutcome
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.feed.FeedParser
 import com.crowleysimon.rss.network.FeedFetcher
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 sealed interface FeedOutcome {
     data class Updated(val newArticles: Int) : FeedOutcome
     data object NotModified : FeedOutcome
+    data object FailedNotModified : FeedOutcome
     data object Failed : FeedOutcome
 }
 
@@ -43,9 +45,8 @@ class RefreshRunner @Inject constructor(
                     newArticles += outcome.newArticles
                     if (outcome.newArticles > 0) feedsWithNewArticles += feed.id
                 }
-
                 FeedOutcome.NotModified -> Unit
-                FeedOutcome.Failed -> failedFeeds++
+                FeedOutcome.FailedNotModified, FeedOutcome.Failed -> failedFeeds++
             }
         }
         if (newArticles > 0 && settings.notificationsEnabled.first()) {
@@ -64,9 +65,8 @@ class RefreshRunner @Inject constructor(
                 }
                 RefreshSummary(outcome.newArticles, 0)
             }
-
             FeedOutcome.NotModified -> RefreshSummary(0, 0)
-            FeedOutcome.Failed -> RefreshSummary(0, 1)
+            FeedOutcome.FailedNotModified, FeedOutcome.Failed -> RefreshSummary(0, 1)
         }
     }
 
@@ -76,52 +76,33 @@ class RefreshRunner @Inject constructor(
             val result = fetcher.fetch(feed.feedUrl, feed.etag, feed.lastModified)
             when {
                 result.status == 304 -> {
-                    repository.upsertFeed(
-                        feed.copy(
-                            lastFetchedAt = now,
-                            lastResult = "notModified",
-                            errorMessage = null,
-                            updatedAt = now,
-                        ),
-                    )
+                    repository.recordFeedResult(feed.id, "notModified", null, now)
                     FeedOutcome.NotModified
                 }
-
                 result.status in 200..299 && result.body != null -> {
                     val parsed = parser.parse(result.body)
-                    val newCount = repository.applyRefreshResult(
+                    when (val outcome = repository.applyRefreshResult(
                         feed = feed,
                         parsed = parsed,
                         fetchedAt = now,
                         etag = result.etag,
                         lastModified = result.lastModified,
                         retentionCap = retentionCap,
-                    )
-                    FeedOutcome.Updated(newCount)
+                    )) {
+                        is RefreshOutcome.Updated -> FeedOutcome.Updated(outcome.newArticles)
+                        RefreshOutcome.FailedNotDestructive -> FeedOutcome.FailedNotModified
+                    }
                 }
-
                 else -> {
-                    repository.upsertFeed(
-                        feed.copy(
-                            lastFetchedAt = now,
-                            lastResult = "error",
-                            errorMessage = "HTTP ${result.status}",
-                            updatedAt = now,
-                        ),
-                    )
+                    repository.recordFeedResult(feed.id, "error", "HTTP ${result.status}", now)
                     FeedOutcome.Failed
                 }
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
-            repository.upsertFeed(
-                feed.copy(
-                    lastFetchedAt = now,
-                    lastResult = "error",
-                    errorMessage = throwable.message ?: throwable::class.java.simpleName,
-                    updatedAt = now,
-                ),
+            repository.recordFeedResult(
+                feed.id, "error", throwable.message ?: throwable::class.java.simpleName, now,
             )
             FeedOutcome.Failed
         }

@@ -123,6 +123,19 @@ class RefreshRunnerTest {
     }
 
     @Test
+    fun `empty existing feed persists error and counts as failed refresh`() = runTest {
+        repository.addFeed("Example", "https://example.com/feed", null, null, null, null)
+        val fetcher = FakeFetcher().apply { set("https://example.com/feed", FetchResult(200, "<rss/>", null, null)) }
+        val parser = FakeParser().apply {
+            feed = ParsedFeed("Example", null, null, null, listOf(ParsedArticle("g1", "One", null, "https://example.com/1", 1_000, "<p>One</p>", null)))
+        }
+        runner(fetcher, parser, RecordingNotifier()).refreshAll()
+        parser.feed = parser.feed.copy(articles = emptyList())
+        assertEquals(RefreshSummary(newArticles = 0, failedFeeds = 1), runner(fetcher, parser, RecordingNotifier()).refreshAll())
+        assertEquals("error", repository.observeFeeds().first().single().lastResult)
+    }
+
+    @Test
     fun `digest counts only feeds that produced new articles`() = runTest {
         repository.addFeed("Quiet", "https://quiet.example/feed", null, null, null, null)
         repository.addFeed("Busy", "https://busy.example/feed", null, null, null, null)

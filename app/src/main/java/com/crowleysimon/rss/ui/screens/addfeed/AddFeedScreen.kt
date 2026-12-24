@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,9 +69,6 @@ import com.crowleysimon.rss.ui.nav.PendingFeedShare
 import com.crowleysimon.rss.ui.nav.SharedFeedInput
 import com.crowleysimon.rss.ui.resolve
 import com.crowleysimon.rss.ui.screens.preview.formatCompactCount
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun AddFeedScreen(
@@ -95,7 +91,6 @@ fun AddFeedScreen(
     val resultsFocus = remember { FocusRequester() }
     val overrideOwner = remember { Any() }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { fieldFocus.requestFocus() }
     LaunchedEffect(items.size) {
@@ -121,18 +116,7 @@ fun AddFeedScreen(
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            scope.launch {
-                val xml = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    }.getOrNull()
-                }
-                if (xml != null) {
-                    viewModel.importOpml(xml)
-                } else {
-                    viewModel.reportImportFailure()
-                }
-            }
+            viewModel.importOpml(context.contentResolver, uri)
         }
     }
     val launchImport = {

@@ -1,6 +1,8 @@
 package com.crowleysimon.rss.ui.screens.addfeed
 
 import androidx.annotation.StringRes
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.rss.R
@@ -8,6 +10,7 @@ import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.feed.DiscoveredFeed
 import com.crowleysimon.rss.feed.FeedDiscovery
 import com.crowleysimon.rss.feed.OpmlCodec
+import com.crowleysimon.rss.feed.OpmlFileReader
 import com.crowleysimon.rss.feed.OpmlImporter
 import com.crowleysimon.rss.network.FeedSearchClient
 import com.crowleysimon.rss.network.FeedSearchResult
@@ -49,6 +52,7 @@ class AddFeedViewModel @Inject constructor(
     private val discovery: FeedDiscovery,
     private val searchClient: FeedSearchClient,
     private val importer: OpmlImporter,
+    private val opmlReader: OpmlFileReader = OpmlFileReader(),
 ) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query
@@ -221,16 +225,29 @@ class AddFeedViewModel @Inject constructor(
         _status.value = UiText.Label(R.string.status_import_failed, isError = true)
     }
 
+    fun importOpml(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                importOpml(opmlReader.read(resolver, uri))
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                reportImportFailure()
+            }
+        }
+    }
+
     fun importOpml(xml: String) {
         viewModelScope.launch {
-            runCatching {
-                importer.import(OpmlCodec.parse(xml))
-            }.onSuccess { summary ->
+            try {
+                val summary = importer.import(OpmlCodec.parse(xml))
                 _status.value = UiText.Label(
                     R.string.status_imported_summary,
                     listOf(imported(summary.added), skipped(summary.skipped)),
                 )
-            }.onFailure {
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
                 _status.value = UiText.Label(R.string.status_import_failed, isError = true)
             }
         }

@@ -5,10 +5,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -324,12 +326,16 @@ class ReaderTextPipelineFlowTest {
         // The user is told how many images failed, and offered a way to try again.
         // The count is a plural resource, so one failed image reads "1 image failed"
         // rather than the interpolated "1 images" the literal used to produce.
+        // Exercise the number shortcut only after the initial save has finished and
+        // the retry action has been composed from the persisted partial state.
         composeRule.waitUntilExactlyOneExists(
             hasText("Saved offline · 1 image failed"),
             timeoutMillis = 10_000,
         )
+        composeRule.waitUntilExactlyOneExists(hasText("5 Save offline"), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("6 Retry missing images (1)"), timeoutMillis = 10_000)
         composeRule.onNodeWithText("6 Retry missing images (1)").assertIsDisplayed()
-        assertTrue("the article is still saved offline", article().savedOffline)
+        assertFalse("the article must remain retryable rather than complete", article().savedOffline)
         assertTrue("a failed image must not leave a file behind", pinnedFiles().isEmpty())
 
         // The server recovers; the retry fetches only the missing image. The retry is
@@ -339,7 +345,15 @@ class ReaderTextPipelineFlowTest {
         composeRule.onNodeWithText("6 Retry missing images (1)").assertIsDisplayed()
         pressRow(6)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Images saved"), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Images saved") or hasText("Saved offline · 1 image missing"),
+            timeoutMillis = 10_000,
+        )
+        assertTrue(
+            "retry must succeed; article=${article()}, files=${pinnedFiles().map { it.name }}, " +
+                "requests=${server.requestCount}, status=${composeRule.onRoot().printToString()}",
+            composeRule.onAllNodesWithText("Images saved").fetchSemanticsNodes().isNotEmpty(),
+        )
         // The row is gone because there is nothing left to retry: that is the only way the
         // user learns the retry worked.
         composeRule.onNodeWithText("Retry images", substring = true).assertDoesNotExist()

@@ -6,12 +6,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleEntity
+import com.crowleysimon.rss.data.OfflineState
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.reader.ArticleBlock
 import com.crowleysimon.rss.reader.ArticleSpeaker
 import com.crowleysimon.rss.reader.ArticleSpeakerFactory
 import com.crowleysimon.rss.reader.FullTextExtractor
+import com.crowleysimon.rss.reader.OfflineSaveRecovery
 import com.crowleysimon.rss.reader.PinResult
 import com.crowleysimon.rss.reader.PinnedImageStore
 import com.crowleysimon.rss.reader.SpeechState
@@ -25,8 +27,11 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -34,8 +39,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,15 +118,22 @@ class ReaderViewModelTest {
     }
 
     private class GatedPinnedImages(context: Context) : PinnedImageStore(context, OkHttpClient()) {
+        var started = CompletableDeferred<Unit>()
         val gates = mutableListOf<CompletableDeferred<PinResult>>()
         val removed = mutableListOf<String>()
         var pinCalls = 0
 
+        val recovered = AtomicBoolean(false)
+
         override suspend fun pin(articleId: String, urls: List<String>): PinResult {
             pinCalls++
+            started.complete(Unit)
             val gate = CompletableDeferred<PinResult>()
             gates += gate
-            return gate.await()
+            gate.invokeOnCompletion { cause -> if (cause is CancellationException) recovered.set(true) }
+            val result = gate.await()
+            // Simulate the network work having finished while cancellation was being dispatched.
+            return if (recovered.getAndSet(false)) PinResult(pinned = 0, failed = maxOf(1, urls.size)) else result
         }
 
         override fun localFile(articleId: String, url: String): File? = null
@@ -393,7 +409,7 @@ class ReaderViewModelTest {
             status.message,
         )
         assertTrue(status.isError)
-        assertTrue(repository.getArticle(id)!!.savedOffline)
+        assertTrue(repository.getArticle(id)!!.offlineState == OfflineState.PARTIAL)
     }
 
     @Test
@@ -425,8 +441,8 @@ class ReaderViewModelTest {
         vm.toggleSavedOffline()
         vm.savingOffline.first { it }
         vm.toggleSavedOffline()
-        vm.article.first { it?.savedOffline == true }
         gated.gates.single().complete(PinResult(pinned = 0, failed = 0))
+        vm.article.first { it?.savedOffline == true }
         vm.savingOffline.first { !it }
 
         assertEquals(1, gated.pinCalls)
@@ -477,7 +493,7 @@ class ReaderViewModelTest {
         vm.toggleSavedOffline()
         val partial = vm.status.first { it != null }!!
         assertTrue(partial.isError)
-        vm.article.first { it?.savedOffline == true }
+        vm.article.first { it?.offlineState == OfflineState.PARTIAL }
         vm.savingOffline.first { !it }
 
         pinned.result = PinResult(pinned = 1, failed = 0)
@@ -627,5 +643,32 @@ class ReaderViewModelTest {
         )
         vm.toggleStar()
         assertTrue(repository.observeArticle(id).first { it?.starred == true }!!.starred)
+    }
+
+    @Test fun `interrupted offline save is durable partial and never complete`() = runTest {
+        val id = addArticle("offline-recovery", "<p>${"Readable body ".repeat(80)}</p>")
+        val pinning = GatedPinnedImages(context)
+        val vm = viewModel(pinnedImages = pinning)
+        vm.observe(id)
+        vm.blocks.first { it.isNotEmpty() }
+        vm.toggleSavedOffline()
+        pinning.started.await()
+        assertEquals(OfflineState.SAVING, database.rssDao().getArticle(id)!!.offlineState)
+        assertFalse(database.rssDao().getArticle(id)!!.savedOffline)
+        vm.viewModelScope.cancel()
+        pinning.gates.single().complete(PinResult(pinned = 0, failed = 1))
+        advanceUntilIdle()
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                while (database.rssDao().getArticle(id)!!.offlineState != OfflineState.PARTIAL) yield()
+            }
+        }
+        assertEquals(OfflineState.PARTIAL, database.rssDao().getArticle(id)!!.offlineState)
+        assertFalse(database.rssDao().getArticle(id)!!.savedOffline)
+        database.rssDao().setOfflineState(id, false, OfflineState.SAVING, clock.millis())
+        OfflineSaveRecovery(RssRepository(database.rssDao(), clock), pinning).recoverInterruptedSaves()
+        pinning.gates.single().complete(PinResult(pinned = 0, failed = 1))
+        assertEquals(OfflineState.PARTIAL, database.rssDao().getArticle(id)!!.offlineState)
+        assertFalse(database.rssDao().getArticle(id)!!.savedOffline)
     }
 }

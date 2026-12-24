@@ -5,8 +5,8 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [FolderEntity::class, FeedEntity::class, ArticleEntity::class],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
 abstract class RssDatabase : RoomDatabase() {
     abstract fun rssDao(): RssDao
