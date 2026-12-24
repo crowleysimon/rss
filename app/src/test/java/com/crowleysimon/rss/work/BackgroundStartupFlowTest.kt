@@ -16,6 +16,11 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.crowleysimon.rss.MainActivity
 import com.crowleysimon.rss.RssApplication
 import com.crowleysimon.rss.testing.dispatchKey
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -63,6 +68,14 @@ class BackgroundStartupFlowTest {
 
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            app.applicationScope.coroutineContext[Job]?.children?.toList()?.forEach { it.cancelAndJoin() }
+        }
+        app.applicationScope.cancel()
+    }
 
     @Test
     fun coldLaunchSchedulesThePeriodicRefreshThroughTheProductionGraph() {

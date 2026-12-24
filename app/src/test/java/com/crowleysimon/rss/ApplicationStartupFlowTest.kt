@@ -11,7 +11,10 @@ import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.OfflineState
 import com.crowleysimon.rss.work.RefreshWorker
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -43,6 +46,18 @@ class ApplicationStartupFlowTest {
     @Before
     fun setUp() {
         context = app
+    }
+
+    @After
+    fun tearDown() {
+        // Wait for the startup recovery coroutine launched by RssApplication.onCreate()
+        // to finish before Robolectric tears down the sandbox and temp database files;
+        // otherwise an uncaught IO/SQLite error can leak into the next runTest's
+        // ExceptionCollector as UncaughtExceptionsBeforeTest.
+        runBlocking {
+            app.applicationScope.coroutineContext[Job]?.children?.toList()?.forEach { it.join() }
+        }
+        app.applicationScope.cancel()
     }
 
     @Test

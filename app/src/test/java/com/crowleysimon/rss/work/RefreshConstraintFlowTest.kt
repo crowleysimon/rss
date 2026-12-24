@@ -25,6 +25,10 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -95,11 +99,18 @@ class RefreshConstraintFlowTest {
     @Inject
     lateinit var settings: SettingsStore
 
+    @Inject
+    lateinit var applicationScope: CoroutineScope
+
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @After
     fun tearDown() {
         TestSchedulerBinding.useProduction = false
+        runBlocking {
+            applicationScope.coroutineContext[Job]?.children?.toList()?.forEach { it.cancelAndJoin() }
+        }
+        applicationScope.cancel()
     }
 
     @Test

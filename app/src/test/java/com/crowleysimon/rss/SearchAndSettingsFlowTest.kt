@@ -334,6 +334,13 @@ class SearchAndSettingsFlowTest {
             hasText("7 Keep articles: $expectedCap"),
             timeoutMillis = 5_000,
         )
+        // SettingsViewModel persists the cap before running repository.pruneAll(next), and
+        // publishes the status line only once the prune completes. Waiting for it prevents
+        // subsequent assertions from racing ahead of the Room prune.
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Keeping $expectedCap newest per feed"),
+            timeoutMillis = 5_000,
+        )
         assertEquals(expectedCap, runBlocking { settings.retentionCap.first() })
     }
 

@@ -11,6 +11,7 @@ import com.crowleysimon.rss.testing.testSettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -30,17 +31,21 @@ class RefreshSchedulerCoordinatorTest {
         )
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val settings = testSettingsStore(context, scope)
-        val scheduler = WorkManagerRefreshScheduler(context, settings, scope)
-        settings.setRefreshIntervalMinutes(120)
-        settings.setWifiOnly(true)
-        settings.setRefreshIntervalMinutes(180)
-        advanceUntilIdle()
-        val info = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(WorkManagerRefreshScheduler.WORK_NAME).get().single()
-        assertEquals("scheduler error: ${scheduler.schedulingErrors.value}",
-            180L, info.periodicityInfo?.repeatIntervalMillis?.div(60_000))
-        assertEquals(NetworkType.UNMETERED, info.constraints.requiredNetworkType)
+        try {
+            val settings = testSettingsStore(context, scope)
+            val scheduler = WorkManagerRefreshScheduler(context, settings, scope)
+            settings.setRefreshIntervalMinutes(120)
+            settings.setWifiOnly(true)
+            settings.setRefreshIntervalMinutes(180)
+            advanceUntilIdle()
+            val info = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(WorkManagerRefreshScheduler.WORK_NAME).get().single()
+            assertEquals("scheduler error: ${scheduler.schedulingErrors.value}",
+                180L, info.periodicityInfo?.repeatIntervalMillis?.div(60_000))
+            assertEquals(NetworkType.UNMETERED, info.constraints.requiredNetworkType)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun `removed manual scheduler API cannot bypass the constrained worker`() {

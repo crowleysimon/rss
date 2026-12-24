@@ -25,6 +25,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import javax.inject.Provider
 import javax.inject.Singleton
 
 @Module
@@ -81,22 +82,22 @@ object TestBindingsModule {
     @Provides
     @Singleton
     fun provideRefreshScheduler(
-        production: WorkManagerRefreshScheduler,
+        production: Provider<WorkManagerRefreshScheduler>,
     ): RefreshScheduler =
         if (TestSchedulerBinding.useProduction) {
             // The production join *function*, verbatim. What this exercises is the
             // function, not the Dagger binding: `@TestInstallIn(replaces = …)` keeps
             // `BindingsModule` out of the component, so its install is still only
             // exercised in production. `RefreshSchedulerGraphTest` pins the join.
-            BindingsModule.provideRefreshScheduler(production)
+            BindingsModule.provideRefreshScheduler(production.get())
         } else {
             FakeRefreshScheduler()
         }
 
     @Provides
     @Singleton
-    fun provideArticleNotifier(production: AndroidArticleNotifier): ArticleNotifier =
-        if (TestNotifierBinding.useProduction) production else FakeArticleNotifier()
+    fun provideArticleNotifier(production: Provider<AndroidArticleNotifier>): ArticleNotifier =
+        if (TestNotifierBinding.useProduction) production.get() else FakeArticleNotifier()
 
     @Provides
     @Singleton
