@@ -146,7 +146,7 @@ object DatabaseMigrations {
                         title = cursor.getString(title),
                         author = if (cursor.isNull(author)) null else cursor.getString(author),
                         link = articleLink,
-                        canonicalLink = articleLink?.let(FeedUrl::normalize),
+                        canonicalLink = articleLink?.takeIf { it.isNotBlank() }?.let(FeedUrl::normalize),
                         publishedAt = if (cursor.isNull(published)) null else cursor.getLong(published),
                         feedHtml = if (cursor.isNull(html)) null else cursor.getString(html),
                         extractedText = if (cursor.isNull(extracted)) null else cursor.getString(extracted),

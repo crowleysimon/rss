@@ -82,10 +82,14 @@ class DatabaseMigrationTest {
                 extracted = "keep different", firstSeenAt = 4, updatedAt = 40)
             insertArticle("blank", "feed", guid = "", link = "https://example.com/blank", firstSeenAt = 5)
             insertArticle("whitespace", "feed", guid = " \t", link = "https://example.com/whitespace", firstSeenAt = 6)
+            insertArticle("empty-link", "feed", guid = "guid-empty-link", link = "", title = "Empty link",
+                author = "Author empty", image = "https://example.com/empty.png", read = 1, firstSeenAt = 7, updatedAt = 7)
+            insertArticle("space-link", "feed", guid = "guid-space-link", link = " \t", title = "Space link",
+                author = "Author space", image = "https://example.com/space.png", starred = 1, firstSeenAt = 8, updatedAt = 8)
         }
         val migrated = database.openHelper.writableDatabase
 
-        assertEquals(4, migrated.count("SELECT COUNT(*) FROM articles"))
+        assertEquals(6, migrated.count("SELECT COUNT(*) FROM articles"))
         assertEquals(0, migrated.count("SELECT COUNT(*) FROM articles WHERE id IN ('article-a', 'article-b')"))
         migrated.query("SELECT guid, title, author, link, canonicalLink, feedHtml, imageUrl, extractedText, read, starred, savedOffline, offlineState, firstSeenAt, updatedAt FROM articles WHERE id = 'article-c'").use { row ->
             assertTrue(row.moveToFirst())
@@ -99,6 +103,19 @@ class DatabaseMigrationTest {
         assertEquals(2, migrated.count("SELECT COUNT(*) FROM articles WHERE id IN ('blank', 'whitespace') AND guid IS NULL"))
         assertTrue(migrated.query("PRAGMA foreign_key_check").use { !it.moveToFirst() })
         assertEquals(1, migrated.count("SELECT COUNT(*) FROM articles WHERE feedId = 'feed' AND canonicalLink = 'https://example.com/X'"))
+        for (id in listOf("empty-link", "space-link")) {
+            migrated.query("SELECT rowid, guid, link, canonicalLink, title, author, imageUrl, read, starred FROM articles WHERE id = ?", arrayOf(id)).use { row ->
+                assertTrue(row.moveToFirst())
+                assertTrue(row.getString(0).toLong() > 0)
+                assertNull(row.getString(3))
+                assertEquals(if (id == "empty-link") "" else " \t", row.getString(2))
+                assertEquals(if (id == "empty-link") "Empty link" else "Space link", row.getString(4))
+                assertEquals(if (id == "empty-link") "Author empty" else "Author space", row.getString(5))
+                assertEquals("https://example.com/${if (id == "empty-link") "empty" else "space"}.png", row.getString(6))
+                assertTrue(row.getInt(7) == 1 || row.getInt(8) == 1)
+            }
+        }
+        assertEquals(2, migrated.count("SELECT COUNT(*) FROM articles WHERE id IN ('empty-link', 'space-link') AND canonicalLink IS NULL"))
         database.close()
         context.deleteDatabase(name)
     }

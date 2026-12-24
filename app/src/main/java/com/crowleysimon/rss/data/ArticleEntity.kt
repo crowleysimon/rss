@@ -32,7 +32,7 @@ data class ArticleEntity(
     val author: String?,
     val link: String?,
     /** First established link alias; [link] may evolve with the feed's current presentation URL. */
-    val canonicalLink: String? = link?.let(FeedUrl::normalize),
+    val canonicalLink: String? = link?.takeIf { it.isNotBlank() }?.let(FeedUrl::normalize),
     val publishedAt: Long?,
     val feedHtml: String?,
     val extractedText: String?,

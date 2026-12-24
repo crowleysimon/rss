@@ -153,6 +153,37 @@ class RefreshPersistenceTest {
         }
     }
 
+    @Test fun `blank links preserve path-independent guid identity and own local state`() = runTest {
+        val repository = repository()
+        val feedId = repository.addFeed("News", "https://example.com/feed", null, null, null, null)
+        val items = listOf(
+            article("guid-empty", ""),
+            article("guid-spaces", " \t"),
+        )
+        assertEquals(RefreshOutcome.Updated(2), refresh(repository, feedId, items))
+        val before = db.rssDao().articlesForFeed(feedId)
+        assertEquals(2, before.size)
+        assertEquals(setOf("guid-empty", "guid-spaces"), before.map { it.guid }.toSet())
+        assertEquals(listOf("", " \t").toSet(), before.map { it.link }.toSet())
+        assertTrue(before.all { it.canonicalLink == null })
+        val empty = before.single { it.guid == "guid-empty" }
+        val spaces = before.single { it.guid == "guid-spaces" }
+        repository.setRead(empty.id, true)
+        repository.setStarred(spaces.id, true)
+        repository.saveExtractedText(empty.id, "empty link text")
+        repository.saveExtractedText(spaces.id, "spaces link text")
+
+        assertEquals(RefreshOutcome.Updated(0), refresh(repository, feedId, items))
+        val after = db.rssDao().articlesForFeed(feedId)
+        assertEquals(before.map { it.id }.toSet(), after.map { it.id }.toSet())
+        assertEquals("", repository.getArticle(empty.id)!!.link)
+        assertEquals(" \t", repository.getArticle(spaces.id)!!.link)
+        assertTrue(repository.getArticle(empty.id)!!.read)
+        assertTrue(repository.getArticle(spaces.id)!!.starred)
+        assertEquals("empty link text", repository.getArticle(empty.id)!!.extractedText)
+        assertEquals("spaces link text", repository.getArticle(spaces.id)!!.extractedText)
+    }
+
     @Test fun `established link alias survives link and guid transitions`() = runTest {
         val repository = repository()
         val feedId = repository.addFeed("News", "https://example.org/feed", null, null, null, null)
