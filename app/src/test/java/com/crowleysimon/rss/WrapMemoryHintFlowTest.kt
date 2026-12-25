@@ -104,6 +104,10 @@ class WrapMemoryHintFlowTest {
     @Test
     fun feedsWrapFromTheLastFeedToTheFirst() {
         openFeeds()
+        // The leading folder header is not selectable. Wait for Zebra's selected-row
+        // semantics as well as list focus before exercising the original two-step wrap.
+        awaitFocused(containing(textMatcher("1 $FEED_ZEBRA", substring = true)))
+        robot.await(textMatcher("1 $FEED_ZEBRA", substring = true) and selectedMatcher())
 
         // Entries are Zebra (News) then Beta (Unfiled). Down twice wraps back to Zebra.
         robot.root().keyEvents { pressKey(Key.DirectionDown) }
