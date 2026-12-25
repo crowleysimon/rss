@@ -1,11 +1,5 @@
 package com.crowleysimon.rss.ui.screens.source
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.testing.FakeRefresher
 import com.crowleysimon.rss.testing.FakeRefreshScheduler
@@ -17,6 +11,7 @@ import com.crowleysimon.rss.ui.theme.RssTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,38 +24,23 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class SourcePickerScreenTest {
+    private val fixture = ScreenFixture()
+    private var closed = false
+
+    @get:Rule(order = 0)
+    val robot = sourcePickerScreenRobot(fixture) { closed = it }
+
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    @get:Rule
-    val composeRule = createComposeRule()
 
-    private val fixture = ScreenFixture()
-    private var closed = false
 
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    private fun show(): TimelineViewModel {
-        closed = false
-        val viewModel = fixture.tracked(
-            TimelineViewModel(
-                repository = fixture.repository,
-                refresher = FakeRefresher(),
-                scheduler = FakeRefreshScheduler(),
-                settings = fixture.settings,
-                clock = fixture.clock,
-            ),
-        )
-        composeRule.setContent {
-            RssTheme {
-                SourcePickerScreen(onClose = { closed = true }, viewModel = viewModel)
-            }
-        }
-        return viewModel
-    }
+
 
     private suspend fun seed() {
         val news = fixture.addFolder("News")
@@ -71,41 +51,41 @@ class SourcePickerScreenTest {
     @Test
     fun `offers all feeds, the folders and then the feeds`() {
         runBlocking { seed() }
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(fixture.str(R.string.title_source)).assertIsDisplayed()
-        composeRule.waitUntilAtLeastOneExists(hasText("Alpha"), timeoutMillis = 5_000)
+        robot.text(fixture.str(R.string.title_source)).requireDisplayed()
+        robot.awaitAny(textMatcher("Alpha"), timeoutMillis = 5_000)
 
         // The order is the contract: all feeds first, then folders, then feeds,
         // so the list grows as the user adds subscriptions.
-        composeRule.onNodeWithText(fixture.str(R.string.source_all_feeds)).assertIsDisplayed()
-        composeRule.onNodeWithText("News").assertIsDisplayed()
-        composeRule.onNodeWithText("Alpha").assertIsDisplayed()
-        composeRule.onNodeWithText("Zeta").assertIsDisplayed()
+        robot.text(fixture.str(R.string.source_all_feeds)).requireDisplayed()
+        robot.text("News").requireDisplayed()
+        robot.text("Alpha").requireDisplayed()
+        robot.text("Zeta").requireDisplayed()
     }
 
     @Test
     fun `an empty library still offers all feeds`() {
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(fixture.str(R.string.source_all_feeds)).assertIsDisplayed()
+        robot.text(fixture.str(R.string.source_all_feeds)).requireDisplayed()
     }
 
     @Test
     fun `omits obvious hints by hiding the hint bar`() {
-        show()
+        robot.show()
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
     fun `choosing a feed narrows the timeline and closes the picker`() {
         runBlocking { seed() }
-        val viewModel = show()
-        composeRule.waitUntilAtLeastOneExists(hasText("Zeta"), timeoutMillis = 5_000)
+        val viewModel = robot.show()
+        robot.awaitAny(textMatcher("Zeta"), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("Zeta").performClick()
-        composeRule.waitForIdle()
+        robot.text("Zeta").click()
+        robot.idle()
 
         // Picking a source is only useful if it reaches the ViewModel AND
         // dismisses the picker; otherwise the user is left where they started.
@@ -116,13 +96,13 @@ class SourcePickerScreenTest {
     @Test
     fun `choosing all feeds clears the source`() {
         runBlocking { seed() }
-        val viewModel = show()
-        composeRule.waitUntilAtLeastOneExists(hasText("Alpha"), timeoutMillis = 5_000)
+        val viewModel = robot.show()
+        robot.awaitAny(textMatcher("Alpha"), timeoutMillis = 5_000)
         viewModel.setSource(SourceFilter(folderId = null, feedId = "gone", label = "Stale"))
-        composeRule.waitForIdle()
+        robot.idle()
 
-        composeRule.onNodeWithText(fixture.str(R.string.source_all_feeds)).performClick()
-        composeRule.waitForIdle()
+        robot.text(fixture.str(R.string.source_all_feeds)).click()
+        robot.idle()
 
         assertEquals(SourceFilter.All, viewModel.source.value)
     }

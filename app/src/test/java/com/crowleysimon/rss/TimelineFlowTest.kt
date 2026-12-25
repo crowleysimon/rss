@@ -2,15 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -21,6 +12,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +27,7 @@ class TimelineFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -80,33 +72,33 @@ class TimelineFlowTest {
 
     @Test
     fun dpadOpensFocusedArticle() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.text("RSS").requireDisplayed()
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     @Test
     fun poundKeyOpensSearch() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        robot.text("RSS").requireDisplayed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
+        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.text("Search: ", substring = true).requireDisplayed()
     }
 
     @Test
     fun failingFeedBannerIsShown() {
         addBrokenFeed()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 feed failing"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 feed failing").assertIsDisplayed()
+        robot.await(textMatcher("1 feed failing"), timeoutMillis = 5_000)
+        robot.text("1 feed failing").requireDisplayed()
     }
 
     @Test
@@ -136,78 +128,75 @@ class TimelineFlowTest {
         }
 
         val detail = "Probe failing feed: HTTP 500"
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText(detail)).fetchSemanticsNodes().size == 1
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(textMatcher(detail)).fetch().size == 1
         }
-        composeRule.onAllNodes(hasText(detail)).assertCountEquals(1)
-        composeRule.waitUntilExactlyOneExists(hasText("No articles here yet"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("No articles here yet").assertIsDisplayed()
+        robot.all(textMatcher(detail)).requireCount(1)
+        robot.await(textMatcher("No articles here yet"), timeoutMillis = 5_000)
+        robot.text("No articles here yet").requireDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilAtLeastOneExists(hasText("Tech", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.awaitAny(textMatcher("Tech", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Source: Tech", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(
-            hasText("Probe failing feed", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilDoesNotExist(hasText("HTTP 500", substring = true), timeoutMillis = 5_000)
-        composeRule.onAllNodes(hasText("Probe failing feed", substring = true)).assertCountEquals(0)
-        composeRule.onAllNodes(hasText("HTTP 500", substring = true)).assertCountEquals(0)
+        robot.awaitNone(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Source: Tech", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("Probe failing feed", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("HTTP 500", substring = true), timeoutMillis = 5_000)
+        robot.all(textMatcher("Probe failing feed", substring = true)).requireCount(0)
+        robot.all(textMatcher("HTTP 500", substring = true)).requireCount(0)
     }
 
     @Test
     fun feedsScreenShowsFailingFeedError() {
         addBrokenFeed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("Import OPML", substring = true), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Import OPML", substring = true), timeoutMillis = 5_000)
+        robot.idle()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("HTTP 500").assertIsDisplayed()
+        robot.await(textMatcher("HTTP 500"), timeoutMillis = 5_000)
+        robot.text("HTTP 500").requireDisplayed()
     }
 
     @Test
     fun markUnreadReturnsToTimelineWithoutDuplicateReader() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
-        composeRule.waitForIdle()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
+        robot.idle()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Actions"), timeoutMillis = 5_000)
+        robot.idle()
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("Mark unread", substring = true), timeoutMillis = 5_000)
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.awaitNone(textMatcher("Mark unread", substring = true), timeoutMillis = 5_000)
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.text("RSS").requireDisplayed()
     }
 
     @Test
     fun filterBarOpensSourcePicker() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        robot.text("RSS").requireDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Source").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.text("Source").requireDisplayed()
+        robot.text("All feeds").requireDisplayed()
     }
 
     @Test
@@ -217,26 +206,23 @@ class TimelineFlowTest {
             repository.setRead("article-1", true)
         }
 
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        robot.text("RSS").requireDisplayed()
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionCenter) } }
 
-        composeRule.waitUntilExactlyOneExists(hasText("State: Saved Offline"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Saved Offline"), timeoutMillis = 5_000)
         // The filter label updates before Room's saved-filter query emits; wait for
         // the row the filter promises rather than racing the database.
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     @Test
     fun savedOfflineFilterShowsSpecificEmptyStateWhenNoneAreSaved() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionCenter) } }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No saved articles offline"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("No saved articles offline").assertIsDisplayed()
+        robot.await(textMatcher("No saved articles offline"), timeoutMillis = 5_000)
+        robot.text("No saved articles offline").requireDisplayed()
     }
 
     @Test
@@ -255,151 +241,142 @@ class TimelineFlowTest {
             repository.setRead("article-1", true)
         }
 
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        robot.text("RSS").requireDisplayed()
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionCenter) } }
 
-        composeRule.waitUntilExactlyOneExists(hasText("State: Saved Offline"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 saved", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 saved", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.await(textMatcher("State: Saved Offline"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 saved", substring = true), timeoutMillis = 5_000)
+        robot.text("1 saved", substring = true).requireDisplayed()
+        robot.text("37 unread", substring = true).refutePresent()
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
 
         runBlocking { repository.setSavedOffline("article-1", false) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("0 saved", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("0 saved", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No saved articles offline"),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("0 saved", substring = true), timeoutMillis = 5_000)
+        robot.text("0 saved", substring = true).requireDisplayed()
+        robot.text("37 unread", substring = true).refutePresent()
+        robot.await(textMatcher("No saved articles offline"), timeoutMillis = 5_000)
     }
 
     @Test
     fun markAllReadCanBeUndone() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("Mark all read", substring = true), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Mark all read", substring = true), timeoutMillis = 5_000)
+        robot.idle()
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilAtLeastOneExists(hasText("Undo mark all read", substring = true), timeoutMillis = 5_000)
+        robot.awaitAny(textMatcher("Undo mark all read", substring = true), timeoutMillis = 5_000)
         // Selection now persists through the Undo row's insertion (it used to reset to row 1
         // on the size change), so drive Up from row 3 (0-based) to the row inserted at 0.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Undo mark all read", substring = true), timeoutMillis = 5_000)
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionUp) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Undo mark all read", substring = true), timeoutMillis = 5_000)
 
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     @Test
     fun emptyTimelineWithoutFeedsShowsGuidance() {
         runBlocking { database.clearAllTables() }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No feeds yet · Add a feed from More"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("No feeds yet · Add a feed from More").assertIsDisplayed()
+        robot.await(textMatcher("No feeds yet · Add a feed from More"), timeoutMillis = 5_000)
+        robot.text("No feeds yet · Add a feed from More").requireDisplayed()
     }
 
     @Test
     fun upFromTheFirstRowMovesFocusBackToTheFilterBar() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
         // Down enters the list from the filter bar; Up from the first row must hand focus
         // back to the source field instead of wrapping (family §1 exception).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Source").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.text("Source").requireDisplayed()
+        robot.text("All feeds").requireDisplayed()
     }
 
     @Test
     fun filterHintsFollowFocusAndOkCyclesTheFilter() {
         runBlocking { repository.setStarred("article-1", true) }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
 
         // The State field owns focus on arrival, so Down · List is shown while obvious OK hints are omitted.
-        composeRule.onNodeWithText("List").assertIsDisplayed()
-        composeRule.onNodeWithText("Filter").assertDoesNotExist()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        robot.text("List").requireDisplayed()
+        robot.text("Filter").refutePresent()
+        robot.text("Open").refutePresent()
 
         // Physical OK cycles the focused State filter: Unread -> All, not open the first row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.text("Open").refutePresent()
 
         // Down hands focus to the list, dropping the Down · List escape hint.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.awaitNone(textMatcher("List"), timeoutMillis = 5_000)
+        robot.text("Open").refutePresent()
 
         // Up returns to the Source field (restoring Down · List); Left crosses back to State.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitUntilExactlyOneExists(hasText("List"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.await(textMatcher("List"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: Starred", substring = true), timeoutMillis = 5_000)
+        robot.text("RSS").requireDisplayed()
 
         // Tapping the Down · List hint moves focus into the list.
-        composeRule.onNodeWithText("List").performClick()
-        composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
+        robot.text("List").click()
+        robot.awaitNone(textMatcher("List"), timeoutMillis = 5_000)
     }
 
     @Test
     fun emptyTimelineHidesListHintAndKeepsFocusOnFilterBarOnDown() {
         runBlocking { database.clearAllTables() }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No feeds yet · Add a feed from More"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("No feeds yet · Add a feed from More"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("List").assertDoesNotExist()
+        robot.text("List").refutePresent()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("List").assertDoesNotExist()
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.text("List").refutePresent()
     }
 
     @Test
     @Config(qualifiers = "w200dp-h320dp")
     fun theFilterChipsKeepWorkingAtTheBindingWidth() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
         // At the binding width the chips render the bare values, not the State:/Source: forms.
-        composeRule.onNodeWithText("Unread").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
-        composeRule.onNodeWithText("State: Unread").assertDoesNotExist()
+        robot.text("Unread").requireDisplayed()
+        robot.text("All feeds").requireDisplayed()
+        robot.text("State: Unread").refutePresent()
 
         // Down enters the list; Up returns focus to the filter bar's source field; Left
         // crosses to the state field; OK cycles the state filter there.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("Unread"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("All").assertIsDisplayed()
+        robot.awaitNone(textMatcher("Unread"), timeoutMillis = 5_000)
+        robot.text("All").requireDisplayed()
 
         // Down hands back to the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     private suspend fun addUnreadArticle(feedId: String, index: Int) {

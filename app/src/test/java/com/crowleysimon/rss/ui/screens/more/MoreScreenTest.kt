@@ -1,11 +1,5 @@
 package com.crowleysimon.rss.ui.screens.more
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleFilter
 import com.crowleysimon.rss.feed.OpmlExporter
@@ -18,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,51 +25,28 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class MoreScreenTest {
+    private val fixture = ScreenFixture()
+
+    @get:Rule(order = 0)
+    val robot = moreScreenRobot(fixture)
+
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    @get:Rule
-    val composeRule = createComposeRule()
 
-    private val fixture = ScreenFixture()
 
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    private fun show(
-        onAddFeed: () -> Unit = {},
-        onFeeds: () -> Unit = {},
-        onFolders: () -> Unit = {},
-        onSettings: () -> Unit = {},
-    ) {
-        val viewModel = fixture.tracked(
-            MoreViewModel(
-                repository = fixture.repository,
-                importer = OpmlImporter(fixture.repository),
-                exporter = OpmlExporter(fixture.repository),
-            ),
-        )
-        composeRule.setContent {
-            RssTheme {
-                MoreScreen(
-                    onAddFeed = onAddFeed,
-                    onFeeds = onFeeds,
-                    onFolders = onFolders,
-                    onSettings = onSettings,
-                    onClose = {},
-                    viewModel = viewModel,
-                )
-            }
-        }
-    }
+
 
     @Test
     fun `lists the menu in order`() {
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(fixture.str(R.string.title_more)).assertIsDisplayed()
+        robot.text(fixture.str(R.string.title_more)).requireDisplayed()
         listOf(
             R.string.common_add_feed,
             R.string.common_feeds,
@@ -84,15 +56,15 @@ class MoreScreenTest {
             R.string.common_export_opml,
             R.string.common_settings,
         ).forEachIndexed { index, id ->
-            composeRule.onNodeWithText(numberedLabel(index, fixture.str(id))).assertIsDisplayed()
+            robot.text(numberedLabel(index, fixture.str(id))).requireDisplayed()
         }
     }
 
     @Test
     fun `omits obvious hints by hiding the hint bar`() {
-        show()
+        robot.show()
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
@@ -101,9 +73,9 @@ class MoreScreenTest {
             val feedId = fixture.addFeed("Example")
             fixture.addArticle(id = "a1", feedId = feedId)
         }
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(fixture.str(R.string.more_undo_mark_all_read)).assertDoesNotExist()
+        robot.text(fixture.str(R.string.more_undo_mark_all_read)).refutePresent()
     }
 
     @Test
@@ -112,36 +84,33 @@ class MoreScreenTest {
             val feedId = fixture.addFeed("Example")
             fixture.addArticle(id = "a1", feedId = feedId)
         }
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
-            .performClick()
-        composeRule.waitUntilAtLeastOneExists(
-            hasText(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read))),
-            timeoutMillis = 5_000,
-        )
+        robot.text(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
+            .click()
+        robot.awaitAny(textMatcher(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read))), timeoutMillis = 5_000)
 
         // Undo takes row 1 and pushes everything else down: a user who memorised
         // "3 = Mark all read" must not still hit it by number afterwards.
-        composeRule.onNodeWithText(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read)))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(numberedLabel(4, fixture.str(R.string.common_mark_all_read)))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
-            .assertDoesNotExist()
-        composeRule.onNodeWithText("All articles marked read").assertIsDisplayed()
+        robot.text(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read)))
+            .requireDisplayed()
+        robot.text(numberedLabel(4, fixture.str(R.string.common_mark_all_read)))
+            .requireDisplayed()
+        robot.text(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
+            .refutePresent()
+        robot.text("All articles marked read").requireDisplayed()
     }
 
     @Test
     fun `marking all read with nothing unread says so and offers no undo`() {
-        show()
+        robot.show()
 
-        composeRule.onNodeWithText(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
-            .performClick()
-        composeRule.waitUntilAtLeastOneExists(hasText("No unread articles"), timeoutMillis = 5_000)
+        robot.text(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
+            .click()
+        robot.awaitAny(textMatcher("No unread articles"), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("No unread articles").assertIsDisplayed()
-        composeRule.onNodeWithText(fixture.str(R.string.more_undo_mark_all_read)).assertDoesNotExist()
+        robot.text("No unread articles").requireDisplayed()
+        robot.text(fixture.str(R.string.more_undo_mark_all_read)).refutePresent()
     }
 
     @Test
@@ -151,23 +120,20 @@ class MoreScreenTest {
             fixture.addArticle(id = "a1", feedId = feedId)
             fixture.addArticle(id = "a2", feedId = feedId)
         }
-        show()
-        composeRule.onNodeWithText(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
-            .performClick()
-        composeRule.waitUntilAtLeastOneExists(
-            hasText(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read))),
-            timeoutMillis = 5_000,
-        )
+        robot.show()
+        robot.text(numberedLabel(3, fixture.str(R.string.common_mark_all_read)))
+            .click()
+        robot.awaitAny(textMatcher(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read))), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read)))
-            .performClick()
-        composeRule.waitUntilAtLeastOneExists(hasText("Read state restored"), timeoutMillis = 5_000)
+        robot.text(numberedLabel(0, fixture.str(R.string.more_undo_mark_all_read)))
+            .click()
+        robot.awaitAny(textMatcher("Read state restored"), timeoutMillis = 5_000)
 
         val unread = runBlocking {
             fixture.repository.observeTimeline(ArticleFilter.UNREAD, null, null).first()
         }
         assertEquals(2, unread.size)
-        composeRule.onNodeWithText(fixture.str(R.string.more_undo_mark_all_read)).assertDoesNotExist()
+        robot.text(fixture.str(R.string.more_undo_mark_all_read)).refutePresent()
     }
 
     @Test
@@ -176,17 +142,17 @@ class MoreScreenTest {
         var feeds = 0
         var folders = 0
         var settings = 0
-        show(
+        robot.show(
             onAddFeed = { added++ },
             onFeeds = { feeds++ },
             onFolders = { folders++ },
             onSettings = { settings++ },
         )
 
-        composeRule.onNodeWithText(numberedLabel(0, fixture.str(R.string.common_add_feed))).performClick()
-        composeRule.onNodeWithText(numberedLabel(1, fixture.str(R.string.common_feeds))).performClick()
-        composeRule.onNodeWithText(numberedLabel(2, fixture.str(R.string.common_folders))).performClick()
-        composeRule.onNodeWithText(numberedLabel(6, fixture.str(R.string.common_settings))).performClick()
+        robot.text(numberedLabel(0, fixture.str(R.string.common_add_feed))).click()
+        robot.text(numberedLabel(1, fixture.str(R.string.common_feeds))).click()
+        robot.text(numberedLabel(2, fixture.str(R.string.common_folders))).click()
+        robot.text(numberedLabel(6, fixture.str(R.string.common_settings))).click()
 
         // Getting these crossed would send a user to the wrong screen entirely.
         assertEquals(1, added)

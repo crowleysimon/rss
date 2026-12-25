@@ -5,17 +5,6 @@ import android.util.Base64
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,7 +55,7 @@ class ReaderRenderingFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -137,21 +127,21 @@ class ReaderRenderingFlowTest {
         // alt text, so the negative assertion below is about the toggle and not a reader
         // that never renders images at all.
         openArticleUnread()
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("A photo"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(BODY, substring = true).assertIsDisplayed()
+        robot.await(descriptionMatcher("A photo"), timeoutMillis = 5_000)
+        robot.text(BODY, substring = true).requireDisplayed()
 
         goBack()
         openSettings()
         // Images is row 6; fresh state is On.
         pressRow(6)
-        composeRule.waitUntilExactlyOneExists(hasText("6 Images: Off"), timeoutMillis = 5_000)
+        robot.await(textMatcher("6 Images: Off"), timeoutMillis = 5_000)
         goBack()
         goBack()
 
         // The visit marked the article read, so the second open is under the All filter.
         openArticleUnderAll()
-        composeRule.waitUntilExactlyOneExists(hasText(BODY, substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasContentDescription("A photo"), timeoutMillis = 5_000)
+        robot.await(textMatcher(BODY, substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(descriptionMatcher("A photo"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -172,8 +162,8 @@ class ReaderRenderingFlowTest {
         openArticleUnread()
 
         // The conditional composed image: Images Off, but the local file exists.
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("Pinned photo"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 10_000) { pinnedImageIsRed() }
+        robot.await(descriptionMatcher("Pinned photo"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 10_000) { pinnedImageIsRed() }
     }
 
     @Test
@@ -186,7 +176,7 @@ class ReaderRenderingFlowTest {
         openSettings()
         // Reader text size is row 9; Standard -> Large.
         pressRow(9)
-        composeRule.waitUntilExactlyOneExists(hasText("9 Reader text size: Large"), timeoutMillis = 5_000)
+        robot.await(textMatcher("9 Reader text size: Large"), timeoutMillis = 5_000)
         goBack()
         goBack()
 
@@ -214,7 +204,7 @@ class ReaderRenderingFlowTest {
     /** The composed paragraph's own text layout, read through the Text semantics action. */
     private fun bodyMetrics(): BodyMetrics {
         var layout: TextLayoutResult? = null
-        composeRule.onNodeWithText(BODY, substring = true).performSemanticsAction(
+        robot.text(BODY, substring = true).performAction(
             SemanticsActions.GetTextLayoutResult,
         ) { action ->
             val results = mutableListOf<TextLayoutResult>()
@@ -227,8 +217,8 @@ class ReaderRenderingFlowTest {
     }
 
     private fun pinnedImageIsRed(): Boolean = runCatching {
-        val pixels = composeRule.onNodeWithContentDescription("Pinned photo")
-            .captureToImage()
+        val pixels = robot.contentDescription("Pinned photo")
+            .image()
             .toPixelMap()
         val centre = pixels[pixels.width / 2, pixels.height / 2]
         centre.red > 0.9f && centre.green < 0.1f && centre.blue < 0.1f
@@ -243,18 +233,18 @@ class ReaderRenderingFlowTest {
     }
 
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
     }
 
     /** The default Unread filter, first row. */
     private fun openArticleUnread() {
         openTimeline()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Read aloud"), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
     }
 
     /** The All filter (the article is read by then), first row. */
@@ -262,36 +252,36 @@ class ReaderRenderingFlowTest {
         openTimeline()
         // The timeline restores list focus on return; hand it back to the State field
         // before cycling the filter.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Read aloud"), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     /** Moves to Settings row [row] (1-based) and presses OK. */
     private fun pressRow(row: Int) {
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(row - 1) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
     }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun pinnedRoot(): String =

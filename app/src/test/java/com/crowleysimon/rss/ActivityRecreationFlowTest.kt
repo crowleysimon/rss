@@ -5,14 +5,6 @@ import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
@@ -30,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +46,7 @@ class ActivityRecreationFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -91,29 +84,29 @@ class ActivityRecreationFlowTest {
         }
 
         awaitTimeline()
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
+        robot.host.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.await(textMatcher("2 Feeds"), timeoutMillis = 5_000)
 
         // Open Feeds via number shortcut, then open FeedDetail via OK.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
-        composeRule.waitUntilExactlyOneExists(hasText("Kernel Notes", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.Two) }
+        robot.await(textMatcher("Kernel Notes", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Refresh now", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Folder: Engineering", substring = true), timeoutMillis = 5_000)
 
         // Recreate MainActivity while deep on Timeline -> More -> Feeds -> FeedDetail.
-        composeRule.activityRule.scenario.recreate()
+        robot.recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Refresh now", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Folder: Engineering", substring = true), timeoutMillis = 5_000)
 
         // Unwind the restored back stack step by step via real Back dispatch.
         pressBack()
-        composeRule.waitUntilDoesNotExist(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Kernel Notes", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("Refresh now", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Kernel Notes", substring = true), timeoutMillis = 5_000)
 
         pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
+        robot.await(textMatcher("2 Feeds"), timeoutMillis = 5_000)
 
         pressBack()
         awaitTimeline()
@@ -153,36 +146,36 @@ class ActivityRecreationFlowTest {
         }
 
         awaitTimeline()
-        composeRule.waitUntilExactlyOneExists(hasText("Recreation Story"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Recreation Story"), timeoutMillis = 5_000)
 
         // Enter list, open Reader, open ArticleActions (*), then open Links (row 6).
-        composeRule.onRoot().performKeyInput {
+        robot.root().keyEvents {
             pressKey(Key.DirectionDown)
             pressKey(Key.DirectionCenter)
         }
-        composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("reference docs", substring = true), timeoutMillis = 5_000)
 
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
+        robot.host.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.await(textMatcher("6 Links (1)"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.Six) }
+        robot.await(textMatcher("https://ref.example/docs"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 found", substring = true), timeoutMillis = 5_000)
 
         // Recreate on Timeline -> Reader -> ArticleActions -> Links.
-        composeRule.activityRule.scenario.recreate()
+        robot.recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("https://ref.example/docs"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 found", substring = true), timeoutMillis = 5_000)
 
         // Back -> ArticleActions -> Back -> Reader -> Back -> Timeline.
         pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
+        robot.await(textMatcher("6 Links (1)"), timeoutMillis = 5_000)
 
         pressBack()
-        composeRule.waitUntilDoesNotExist(hasText("6 Links (1)"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Recreation Story"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("6 Links (1)"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Recreation Story"), timeoutMillis = 5_000)
+        robot.await(textMatcher("reference docs", substring = true), timeoutMillis = 5_000)
 
         pressBack()
         awaitTimeline()
@@ -203,33 +196,33 @@ class ActivityRecreationFlowTest {
         TestFeedNetwork.installSearchClient(searchClient)
 
         awaitTimeline()
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
+        robot.host.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Search or URL: "), timeoutMillis = 5_000)
 
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.onNode(hasSetTextAction()).performTextInput("restore")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly", substring = true), timeoutMillis = 5_000)
+        robot.select(editableMatcher()).performAction(SemanticsActions.RequestFocus)
+        robot.select(editableMatcher()).enterText("restore")
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.await(textMatcher("Restore Weekly", substring = true), timeoutMillis = 5_000)
 
         // Open FeedPreview from the search result.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("Add feed"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Feed preview"), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Subscribe"), timeoutMillis = 5_000)
 
         // Recreate while FeedPreview is on top of Timeline -> More -> AddFeed.
-        composeRule.activityRule.scenario.recreate()
+        robot.recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Feed preview"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Restore Weekly"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Subscribe"), timeoutMillis = 5_000)
 
         // Subscribing after recreation must persist the feed and pop back to AddFeed.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Add feed"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) {
             runBlocking { repository.observeFeeds().first() }.any { it.feedUrl == "https://restore.example/rss" }
         }
         val feed = runBlocking { repository.observeFeeds().first() }.single()
@@ -237,10 +230,10 @@ class ActivityRecreationFlowTest {
     }
 
     private fun awaitTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
     }
 
     private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 }

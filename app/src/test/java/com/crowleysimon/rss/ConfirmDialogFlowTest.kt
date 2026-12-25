@@ -2,19 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.dispatchKey
@@ -27,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +29,7 @@ class ConfirmDialogFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -69,91 +57,72 @@ class ConfirmDialogFlowTest {
     @Test
     fun unsubscribeAsksAndOnlyConfirmedRemovesTheFeed() {
         openFeedDetail()
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
 
         // Cancel first: the feed and the screen survive. Scope to the dialog because the
         // hint bar also names Cancel while it owns focus.
-        composeRule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntilDoesNotExist(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Test Feed").assertIsDisplayed()
+        robot.select(textMatcher("Cancel") and insideDialog()).click()
+        robot.awaitNone(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
+        robot.text("Test Feed").requireDisplayed()
 
         // Reopen (list focus survived the dialog), then press the dialog's confirm button.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
         // The hint bar now names Cancel while Cancel owns focus, so the dialog's confirm
         // button is the one Unsubscribe node. Scope to the dialog rather than guessing an
         // index; the pop below is the behavioural proof it was the button.
-        composeRule.onNode(hasText("Unsubscribe") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntilDoesNotExist(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.select(textMatcher("Unsubscribe") and insideDialog()).click()
+        robot.awaitNone(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
+        robot.text("More").requireDisplayed()
     }
 
     @Test
     fun folderDeleteAsksAndOnlyConfirmedRemovesTheFolder() {
         openFolders()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete folder News?"),
-            timeoutMillis = 5_000,
-        )
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
 
         // The hint bar also names Cancel while the dialog owns focus.
-        composeRule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntilDoesNotExist(hasText("Delete folder News?"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("News", substring = true).assertIsDisplayed()
+        robot.select(textMatcher("Cancel") and insideDialog()).click()
+        robot.awaitNone(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
+        robot.text("News", substring = true).requireDisplayed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete folder News?"),
-            timeoutMillis = 5_000,
-        )
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
         // The dialog's confirm button ("Delete") is registered after the activity's nodes.
         // The behavioural assertion below is the proof the right node was clicked.
-        val deletes = composeRule.onAllNodesWithText("Delete")
-        deletes[deletes.fetchSemanticsNodes().size - 1].performClick()
-        composeRule.waitUntilDoesNotExist(hasText("News", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Folders").assertIsDisplayed()
+        val deletes = robot.texts("Delete")
+        deletes[deletes.fetch().size - 1].click()
+        robot.awaitNone(textMatcher("News", substring = true), timeoutMillis = 5_000)
+        robot.text("Folders").requireDisplayed()
     }
 
     @Test
     fun digitsTypeIntoTheRenameFieldInsteadOfRunningMenuRows() {
         openFeedDetail()
         // Name row is index 1; OK starts the inline rename and focuses its text field.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(androidx.compose.ui.test.hasSetTextAction())
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        awaitFocused(editableMatcher())
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
+        robot.root().keyEvents { pressKey(Key.Five) }
 
         // The digit must reach the text field — not select/run row 5 (Unsubscribe).
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule
-                .onAllNodes(androidx.compose.ui.test.hasSetTextAction())
-                .fetchSemanticsNodes()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(editableMatcher())
+                .fetch()
                 .any {
                     it.config[androidx.compose.ui.semantics.SemanticsProperties.EditableText]
                         .text.contains("5")
                 }
         }
-        composeRule.onNodeWithText("Unsubscribe from Test Feed?").assertDoesNotExist()
+        robot.text("Unsubscribe from Test Feed?").refutePresent()
         // While the buttonless inline draft editor is open, OK saves.
-        assertEquals(1, composeRule.onAllNodesWithText("Save").fetchSemanticsNodes().size)
+        assertEquals(1, robot.texts("Save").fetch().size)
     }
 
     @Test
@@ -164,31 +133,28 @@ class ConfirmDialogFlowTest {
         // is not what blocks Call: Call's global action on Folders is `commit()`, which
         // adds a folder when the field is non-blank. If the field held focus, the IME gate
         // alone would block the key and the dialog gate would go untested.
-        composeRule.onNode(androidx.compose.ui.test.hasSetTextAction())
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        composeRule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Uninvited")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.select(editableMatcher())
+            .performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        robot.select(editableMatcher()).enterText("Uninvited")
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("News", substring = true),
+            containing(
+                textMatcher("News", substring = true),
             ),
         )
 
         // Open the delete confirm on the selected folder.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete folder News?"),
-            timeoutMillis = 5_000,
-        )
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
 
         // A second * must not stack a dialog; Call must not run the commit action.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitForIdle()
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.idle()
 
         assertEquals(
             1,
-            composeRule.onAllNodesWithText("Delete folder News?").fetchSemanticsNodes().size,
+            robot.texts("Delete folder News?").fetch().size,
         )
         // The effect the gate prevents, not just the dialog's presence: had Call reached
         // the Folders screen, `commit()` would have added the pending name as a folder.
@@ -202,216 +168,198 @@ class ConfirmDialogFlowTest {
         )
     }
 
-    private val focusedNodes = androidx.compose.ui.test.SemanticsMatcher("focused nodes") {
+    private val focusedNodes = matcher("focused nodes") {
         it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
             it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
     }
 
     /** Waits until a node matching [inside] actually owns focus (transitions leave stale focus behind). */
-    private fun awaitFocused(inside: androidx.compose.ui.test.SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
         }
     }
 
     @Test
     fun hardwareShortcutGateFollowsFieldFocusAcrossDialogDismissal() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Add feed", substring = true),
+            containing(
+                textMatcher("Add feed", substring = true),
             ),
         )
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("News", substring = true), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: "), timeoutMillis = 5_000)
+        robot.await(textMatcher("News", substring = true), timeoutMillis = 5_000)
 
         // Hand the NAME FIELD focus explicitly.
-        val fields = composeRule.onAllNodes(androidx.compose.ui.test.hasSetTextAction())
-        assertEquals(1, fields.fetchSemanticsNodes().size)
-        fields[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        awaitFocused(androidx.compose.ui.test.hasSetTextAction())
+        val fields = robot.all(editableMatcher())
+        assertEquals(1, fields.fetch().size)
+        fields[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        awaitFocused(editableMatcher())
 
         // Field focus gates hardware keys: * must not open the dialog.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Delete folder News?").assertDoesNotExist()
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.idle()
+        robot.text("Delete folder News?").refutePresent()
 
         // The field's hint set only offers the Down escape (OK/Call/* and Back are
         // IME-owned), so press it to hand the keypad to the list, then tap the
         // tappable delete hint.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("News", substring = true),
+            containing(
+                textMatcher("News", substring = true),
             ),
         )
-        composeRule.onNodeWithText("Delete").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete folder News?"),
-            timeoutMillis = 5_000,
-        )
+        robot.text("Delete").click()
+        robot.await(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
         // The hint bar also names Cancel while the dialog owns focus.
-        composeRule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntilDoesNotExist(hasText("Delete folder News?"), timeoutMillis = 5_000)
+        robot.select(textMatcher("Cancel") and insideDialog()).click()
+        robot.awaitNone(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
 
         // Re-entering the field gates shortcuts again after the dismissal.
-        fields[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        awaitFocused(androidx.compose.ui.test.hasSetTextAction())
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Delete folder News?").assertDoesNotExist()
+        fields[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        awaitFocused(editableMatcher())
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.idle()
+        robot.text("Delete folder News?").refutePresent()
 
         // Positive control: with the list focused, * works again.
-        val focusableLists = composeRule.onAllNodes(
-            androidx.compose.ui.test.SemanticsMatcher("focusable list") { n ->
+        val focusableLists = robot.all(
+            matcher("focusable list") { n ->
                 n.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             }.and(
-                androidx.compose.ui.test.hasAnyDescendant(
-                    androidx.compose.ui.test.hasText("News", substring = true),
+                containing(
+                    textMatcher("News", substring = true),
                 ),
             ),
             useUnmergedTree = true,
         )
-        assertEquals(1, focusableLists.fetchSemanticsNodes().size)
-        focusableLists[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        assertEquals(1, focusableLists.fetch().size)
+        focusableLists[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("News", substring = true),
+            containing(
+                textMatcher("News", substring = true),
             ),
         )
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete folder News?"),
-            timeoutMillis = 5_000,
-        )
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("Delete folder News?"), timeoutMillis = 5_000)
     }
 
     @Test
     fun starAndTheDeleteHintShowNoDialogWhenThereAreNoFolders() {
         runBlocking { repository.getFolderByName("News")?.let { repository.deleteFolder(it.id) } }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: "), timeoutMillis = 5_000)
 
         // Empty list: focus the (only) focusable list box directly.
-        val boxes = composeRule.onAllNodes(
-            androidx.compose.ui.test.SemanticsMatcher("focusable list") { n ->
+        val boxes = robot.all(
+            matcher("focusable list") { n ->
                 n.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             },
             useUnmergedTree = true,
         )
-        assertEquals(1, boxes.fetchSemanticsNodes().size)
-        boxes[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        assertEquals(1, boxes.fetch().size)
+        boxes[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
 
         // Both entry points are guarded: no folder to delete, no dialog to show.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Delete folder ").assertDoesNotExist()
-        composeRule.onNodeWithText("Delete").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Delete folder ").assertDoesNotExist()
-        composeRule.onNodeWithText("Name: ").assertIsDisplayed()
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.idle()
+        robot.text("Delete folder ").refutePresent()
+        robot.text("Delete").click()
+        robot.idle()
+        robot.text("Delete folder ").refutePresent()
+        robot.text("Name: ").requireDisplayed()
     }
 
     @Test
     fun unsubscribeOpensFromRowFiveAndDismissesOnCancel() {
         openFeedDetail()
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntilDoesNotExist(
-            hasText("Unsubscribe from Test Feed?"),
-            timeoutMillis = 5_000,
-        )
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
+        robot.select(textMatcher("Cancel") and insideDialog()).click()
+        robot.awaitNone(textMatcher("Unsubscribe from Test Feed?"), timeoutMillis = 5_000)
     }
 
     private fun openFeedDetail() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Add feed", substring = true),
+            containing(
+                textMatcher("Add feed", substring = true),
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Test Feed", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Test Feed", substring = true), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Test Feed", substring = true),
+            containing(
+                textMatcher("Test Feed", substring = true),
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Unfiled", ignoreCase = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Unfiled", ignoreCase = true), timeoutMillis = 5_000)
         // Rows compose before the feed flow emits; wait for the real title so confirmRow
         // sees a non-null feed.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Name: Test Feed", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("Name: Test Feed", substring = true), timeoutMillis = 5_000)
         // The test body's Down presses belong to the FeedDetail list, not the outgoing Feeds list.
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Refresh now", substring = true),
+            containing(
+                textMatcher("Refresh now", substring = true),
             ),
         )
     }
 
     private fun openFolders() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Add feed", substring = true),
+            containing(
+                textMatcher("Add feed", substring = true),
             ),
         )
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("News", substring = true), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: "), timeoutMillis = 5_000)
+        robot.await(textMatcher("News", substring = true), timeoutMillis = 5_000)
         // Hand the folder list focus explicitly: the field's autofocus races the screen
         // transition under Robolectric, and hardware keys must not stay gated behind it.
         // The focusable, non-clickable container without own text is the list box, not a row.
-        val focusableLists = composeRule.onAllNodes(
-            androidx.compose.ui.test.SemanticsMatcher("focusable list") { n ->
+        val focusableLists = robot.all(
+            matcher("focusable list") { n ->
                 n.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) &&
                     !n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             }.and(
-                androidx.compose.ui.test.hasAnyDescendant(
-                    androidx.compose.ui.test.hasText("News", substring = true),
+                containing(
+                    textMatcher("News", substring = true),
                 ),
             ),
             useUnmergedTree = true,
         )
-        assertEquals(1, focusableLists.fetchSemanticsNodes().size)
-        focusableLists[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        assertEquals(1, focusableLists.fetch().size)
+        focusableLists[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("News", substring = true),
+            containing(
+                textMatcher("News", substring = true),
             ),
         )
-        composeRule.onNodeWithText("News", substring = true).assertIsDisplayed()
+        robot.text("News", substring = true).requireDisplayed()
     }
 }

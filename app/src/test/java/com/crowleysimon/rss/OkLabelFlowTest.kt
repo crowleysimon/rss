@@ -2,14 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +17,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +32,7 @@ class OkLabelFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -85,95 +78,92 @@ class OkLabelFlowTest {
     @Test
     fun feedDetailHidesHintBarInNormalMode() {
         openFeedDetail()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
 
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
 
-        composeRule.onNodeWithText("5 Unsubscribe").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.text("5 Unsubscribe").requireDisplayed()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
     fun settingsHidesHintBarOnNonAdjustableRows() {
         openSettings()
-        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
+        robot.text("Adjust").requireDisplayed()
 
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
 
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.text("5 Notifications: Off").requireDisplayed()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
     fun moreHidesHintBar() {
         openMore()
-        composeRule.onNodeWithText("1 Add feed").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.text("1 Add feed").requireDisplayed()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
     fun articleActionsRendersLabelsAndHidesHintBar() {
         openArticleActions()
-        composeRule.onNodeWithText("1 Star").assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.text("1 Star").requireDisplayed()
+        robot.tag("hint-bar").refutePresent()
         // Render pins for extracted action labels (byte-parity with the pre-resource English).
-        composeRule.onNodeWithText("3 Open in browser").assertIsDisplayed()
-        composeRule.onNodeWithText("4 Mark unread").assertIsDisplayed()
+        robot.text("3 Open in browser").requireDisplayed()
+        robot.text("4 Mark unread").requireDisplayed()
     }
 
     @Test
     fun linksOkOpensTheFocusedLinkAndHidesHintBar() {
         openArticleActions()
         // star 1, share 2, browser 3, mark unread 4, offline 5, links 6.
-        repeat(5) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        repeat(5) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Actions"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Links"), timeoutMillis = 5_000)
+        robot.tag("hint-bar").refutePresent()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         val shadow = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
         var started: Intent? = null
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             (shadow.nextStartedActivity?.also { started = it }) != null
         }
         assertEquals(Intent.ACTION_VIEW, started!!.action)
     }
 
     private fun openMore() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openFeedDetail() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Test Feed", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Unfiled", ignoreCase = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Test Feed", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Unfiled", ignoreCase = true), timeoutMillis = 5_000)
     }
 
     private fun openSettings() {
         openMore()
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh: ", substring = true), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Refresh: ", substring = true), timeoutMillis = 5_000)
     }
 
     private fun openArticleActions() {
-        composeRule.waitUntilExactlyOneExists(hasText("Readable article"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Readable article"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         // The reader is open when its neighbour hints appear; "Actions" alone is ambiguous
         // with the reader's own OK hint.
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Previous"), timeoutMillis = 5_000)
     }
 }

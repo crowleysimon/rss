@@ -8,12 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,14 +17,14 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DpadListWrapTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = componentRobot()
 
     private fun setList(
         items: List<String>,
         wrapUp: Boolean = true,
         selectable: (String) -> Boolean = { true },
     ) {
-        composeRule.setContent {
+        robot.show {
             var selected by remember { mutableIntStateOf(0) }
             DpadList(
                 items = items,
@@ -46,7 +41,7 @@ class DpadListWrapTest {
     }
 
     private fun press(key: Key) {
-        composeRule.onRoot().performKeyInput { pressKey(key) }
+        robot.root().keyEvents { pressKey(key) }
     }
 
     @Test
@@ -57,7 +52,7 @@ class DpadListWrapTest {
         press(Key.DirectionDown)
         press(Key.DirectionDown)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.text("a focused").requireDisplayed()
     }
 
     @Test
@@ -66,7 +61,7 @@ class DpadListWrapTest {
 
         press(Key.DirectionUp)
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        robot.text("c focused").requireDisplayed()
     }
 
     @Test
@@ -75,8 +70,8 @@ class DpadListWrapTest {
 
         press(Key.DirectionUp)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
-        composeRule.onNodeWithText("c focused").assertDoesNotExist()
+        robot.text("a focused").requireDisplayed()
+        robot.text("c focused").refutePresent()
     }
 
     @Test
@@ -86,7 +81,7 @@ class DpadListWrapTest {
         press(Key.DirectionDown)
         press(Key.DirectionDown)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.text("a focused").requireDisplayed()
     }
 
     @Test
@@ -95,7 +90,7 @@ class DpadListWrapTest {
 
         press(Key.DirectionUp)
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        robot.text("c focused").requireDisplayed()
     }
 
     @Test
@@ -105,7 +100,7 @@ class DpadListWrapTest {
         press(Key.DirectionDown)
         press(Key.DirectionUp)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.text("a focused").requireDisplayed()
     }
 
     @Test
@@ -120,7 +115,7 @@ class DpadListWrapTest {
     fun `selection jumps off a non-selectable first row without any key press`() {
         setList(listOf("hdr", "a", "b"), selectable = { it != "hdr" })
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
-        composeRule.onNodeWithText("hdr focused").assertDoesNotExist()
+        robot.text("a focused").requireDisplayed()
+        robot.text("hdr focused").refutePresent()
     }
 }

@@ -1,10 +1,6 @@
 package com.crowleysimon.rss
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.dispatchKey
@@ -16,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,7 +27,7 @@ class TimelinePluralsTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -64,14 +61,12 @@ class TimelinePluralsTest {
 
     @Test
     fun pluralFailingBannerShowsTheOtherQuantity() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule
-                .onAllNodes(hasText("failing", substring = true))
-                .fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(textMatcher("failing", substring = true))
+                .fetch().isNotEmpty()
         }
-        val texts = composeRule
-            .onAllNodes(hasText("failing", substring = true))
-            .fetchSemanticsNodes()
+        val texts = robot.all(textMatcher("failing", substring = true))
+            .fetch()
             .map { n ->
                 n.config[androidx.compose.ui.semantics.SemanticsProperties.Text]
                     .joinToString { it.text }
@@ -81,23 +76,21 @@ class TimelinePluralsTest {
 
     @Test
     fun refreshSummaryFormatsFromResources() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("0 new · 0 failed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("0 new · 0 failed").assertIsDisplayed()
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("0 new · 0 failed"), timeoutMillis = 5_000)
+        robot.text("0 new · 0 failed").requireDisplayed()
     }
 
     @Test
     fun formattedStringResourcesSubstituteTheirArguments() {
         // Guards the extraction: the count plural and filter "State: %1$s".
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule
-                .onAllNodes(hasText("unread", substring = true))
-                .fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(textMatcher("unread", substring = true))
+                .fetch().isNotEmpty()
         }
-        val headerTexts = composeRule
-            .onAllNodes(hasText("unread", substring = true))
-            .fetchSemanticsNodes()
+        val headerTexts = robot.all(textMatcher("unread", substring = true))
+            .fetch()
             .map { n ->
                 n.config[androidx.compose.ui.semantics.SemanticsProperties.Text]
                     .joinToString { it.text }
@@ -105,6 +98,6 @@ class TimelinePluralsTest {
         headerTexts.forEach { text ->
             assertFalse("subtitle not formatted: $text", text.startsWith("%"))
         }
-        composeRule.onNodeWithText("State: ", substring = true).assertExists()
+        robot.text("State: ", substring = true).requirePresent()
     }
 }

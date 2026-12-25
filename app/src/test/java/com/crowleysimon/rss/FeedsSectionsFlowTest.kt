@@ -2,13 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.dispatchKey
@@ -18,6 +11,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +26,7 @@ class FeedsSectionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -67,62 +61,62 @@ class FeedsSectionsFlowTest {
 
     @Test
     fun feedsRenderAsFolderSectionsAndDigitOpensAFeed() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("UNFILED").assertIsDisplayed()
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        robot.text("UNFILED").requireDisplayed()
 
         // Digit 1 must hit the first *feed*; the section header above it is not selectable,
         // and the auto-jump keeps the highlight off headers.
-        composeRule.onRoot().performKeyInput { pressKey(Key.One) }
+        robot.root().keyEvents { pressKey(Key.One) }
 
-        composeRule.waitUntilDoesNotExist(hasText("NEWS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
+        robot.awaitNone(textMatcher("NEWS"), timeoutMillis = 5_000)
+        robot.text("Zebra Feed").requireDisplayed()
     }
 
-    private val focusedNodes = androidx.compose.ui.test.SemanticsMatcher("focused nodes") {
+    private val focusedNodes = matcher("focused nodes") {
         it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
             it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: androidx.compose.ui.test.SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
         }
     }
 
     @Test
     fun focusMemoryKeepsTheSelectedFeedAcrossSections() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("NEWS")),
+            containing(textMatcher("NEWS")),
         )
 
         // Auto-selected entry 0 (Zebra, under NEWS); Down skips UNFILED to Alpha at index 3.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
 
         // Return to Feeds: selection must still be Alpha (sections space), not clamped into
         // the feeds space onto Zebra.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("NEWS")),
+            containing(textMatcher("NEWS")),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("UNFILED"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
-        composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
+        robot.awaitNone(textMatcher("UNFILED"), timeoutMillis = 5_000)
+        robot.text("Alpha Feed").requireDisplayed()
+        robot.text("Zebra Feed").refutePresent()
     }
 }

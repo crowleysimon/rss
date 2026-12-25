@@ -1,12 +1,9 @@
 package com.crowleysimon.rss
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.ui.test.junit4.createComposeRule
 import com.crowleysimon.rss.ui.UiText
-import com.crowleysimon.rss.ui.resolve
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +28,10 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class StatusStringsTest {
+    private val resolved = mutableMapOf<UiText, String>()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = statusStringsRobot(resolved)
 
     /**
      * Every message a ViewModel can emit, each with the text the resource table says it
@@ -98,23 +97,11 @@ class StatusStringsTest {
     )
 
     /** What each message actually resolved to, captured from inside the composition. */
-    private val resolved = mutableMapOf<UiText, String>()
 
     @Before
     fun resolveEverything() {
         val all = table + counts + summaries
-        composeRule.setContent {
-            Column {
-                all.forEach { (message, _) ->
-                    // Resolution has to happen here: stringResource and
-                    // pluralStringResource are Composable-only, which is the whole reason
-                    // the ViewModel emits a UiText instead of formatted copy.
-                    val text = message.resolve()
-                    resolved[message] = text
-                    Text(text = text)
-                }
-            }
-        }
+        robot.resolve(all)
     }
 
     @Test

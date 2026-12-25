@@ -4,20 +4,6 @@ import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -30,6 +16,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +37,7 @@ class WrapMemoryHintFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -101,17 +88,17 @@ class WrapMemoryHintFlowTest {
         openMore()
 
         // Up from row 1 wraps to the last row (Settings).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
 
         // Back on More the cursor is on the last row; Down wraps to the first (Add feed).
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("1 Add feed")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        awaitFocused(containing(textMatcher("1 Add feed")))
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
@@ -119,12 +106,12 @@ class WrapMemoryHintFlowTest {
         openFeeds()
 
         // Entries are Zebra (News) then Beta (Unfiled). Down twice wraps back to Zebra.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder:", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
+        robot.await(textMatcher("1 Folder:", substring = true), timeoutMillis = 5_000)
+        robot.text(FEED_ZEBRA).requireDisplayed()
     }
 
     @Test
@@ -132,11 +119,11 @@ class WrapMemoryHintFlowTest {
         openFolders()
 
         // Two folders: Down to Alpha, Down wraps back to News.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NEWS)
+        robot.select(editableMatcher()).requireText(FOLDER_NEWS)
     }
 
     // --- CT-6: focus memory --------------------------------------------------------
@@ -145,38 +132,38 @@ class WrapMemoryHintFlowTest {
     fun settingsRestoresTheFocusedRowAcrossARevisit() {
         openSettings()
         // Wi-Fi only is row 4.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
 
         // Settings was the cursor on More; OK re-enters it.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
 
         // Pressing OK immediately toggles Wi-Fi only (row 4), proving focus memory survived.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("4 Wi-Fi only: On"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Theme: System").assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("4 Wi-Fi only: On"), timeoutMillis = 5_000)
+        robot.text("1 Theme: System").requireDisplayed()
     }
 
     @Test
     fun foldersRestoreTheSelectedFolderAcrossARevisit() {
         openFolders()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitFocused(hasAnyDescendant(hasText("2 $FOLDER_ALPHA")))
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        awaitFocused(containing(textMatcher("2 $FOLDER_ALPHA")))
 
         // Folders was the cursor on More; OK re-enters it with the cursor on Alpha.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
 
         // Reopening restores the list focus with the row, so OK acts on Alpha without
         // a Down detour through the empty name field.
-        awaitFocused(hasAnyDescendant(hasText("2 $FOLDER_ALPHA")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_ALPHA)
+        awaitFocused(containing(textMatcher("2 $FOLDER_ALPHA")))
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.select(editableMatcher()).requireText(FOLDER_ALPHA)
     }
 
     // --- CT-7: hint taps -----------------------------------------------------------
@@ -185,13 +172,13 @@ class WrapMemoryHintFlowTest {
     fun timelineMoreAndSearchHintTapsRunTheirScreens() {
         openTimeline()
 
-        composeRule.onNodeWithText("More").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.text("More").click()
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
         goBack()
         openTimeline()
 
-        composeRule.onNodeWithText("Search").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.text("Search").click()
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
         goBack()
         openTimeline()
     }
@@ -200,55 +187,55 @@ class WrapMemoryHintFlowTest {
     fun theReaderActionsHintTapOpensTheActions() {
         openReader()
 
-        composeRule.onNodeWithText("Actions").performClick()
+        robot.text("Actions").click()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
     }
 
     @Test
     fun tappingASettingsRowCyclesTheTheme() {
         openSettings()
 
-        composeRule.onNodeWithText("1 Theme: System").performClick()
+        robot.text("1 Theme: System").click()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme: Light"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Theme: Light"), timeoutMillis = 5_000)
     }
 
     @Test
     fun theFeedsHintTapsOpenTheirScreens() {
         openFeeds()
 
-        composeRule.onNodeWithText("Folders").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
+        robot.text("Folders").click()
+        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("Search").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.text("Search").click()
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("Add feed").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        robot.text("Add feed").click()
+        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
     fun backFromMoreAndSearchReturnsToTheTimeline() {
         openMore()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
         goBack()
         openTimeline()
 
         // Search is opened from the timeline here, so Back returns to the timeline
         // rather than to More (which is where More's own `#` would stack it).
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
         // Tapping the Results hint drops focus out of the query field onto the empty results list.
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        awaitFocused(hasSetTextAction())
-        composeRule.onNodeWithText("Results").performClick()
+        robot.select(editableMatcher()).performAction(SemanticsActions.RequestFocus)
+        awaitFocused(editableMatcher())
+        robot.text("Results").click()
         awaitNoFieldFocus()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
         goBack()
         openTimeline()
     }
@@ -261,13 +248,13 @@ class WrapMemoryHintFlowTest {
         // so the Feeds screen opens onto its own empty state.
         openMore()
         runBlocking { repository.activeFeeds().forEach { repository.deleteFeed(it.id) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("No feeds yet"), timeoutMillis = 5_000)
+        robot.await(textMatcher("No feeds yet"), timeoutMillis = 5_000)
         // No auto-navigation: still on Feeds with its own hint bar.
-        composeRule.onNodeWithText("Add feed").assertIsDisplayed()
-        composeRule.onNodeWithText("No feeds yet").assertIsDisplayed()
+        robot.text("Add feed").requireDisplayed()
+        robot.text("No feeds yet").requireDisplayed()
     }
 
     // --- CT-12: touch parity -------------------------------------------------------
@@ -276,95 +263,95 @@ class WrapMemoryHintFlowTest {
     fun tappingATimelineArticleOpensTheSameReaderTheOkKeyDoes() {
         openTimeline()
 
-        composeRule.onNodeWithText(ARTICLE_ONE).performClick()
+        robot.text(ARTICLE_ONE).click()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.text(ARTICLE_ONE).requireDisplayed()
     }
 
     @Test
     fun tappingAFeedRowOpensFeedDetail() {
         openFeeds()
 
-        composeRule.onNodeWithText("1 $FEED_ZEBRA").performClick()
+        robot.text("1 $FEED_ZEBRA").click()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder:", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
+        robot.await(textMatcher("1 Folder:", substring = true), timeoutMillis = 5_000)
+        robot.text(FEED_ZEBRA).requireDisplayed()
     }
 
     // --- helpers -------------------------------------------------------------------
 
-    private val focusedNodes = SemanticsMatcher("focused nodes") {
+    private val focusedNodes = matcher("focused nodes") {
         it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
         }
     }
 
     private fun awaitNoFieldFocus() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(editableMatcher())).fetch().isEmpty()
         }
     }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_ONE), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_ONE), timeoutMillis = 5_000)
     }
 
     private fun openReader() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
         openTimeline()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openFeeds() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
     }
 
     private fun openFolders() {
         openMore()
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
 
-        val lists = composeRule.onAllNodes(
-            SemanticsMatcher("focusable list") { n ->
+        val lists = robot.all(
+            matcher("focusable list") { n ->
                 n.config.contains(SemanticsActions.RequestFocus) &&
                     !n.config.contains(SemanticsProperties.Text) &&
                     !n.config.contains(SemanticsActions.OnClick)
-            }.and(hasAnyDescendant(hasText(FOLDER_NEWS, substring = true))),
+            }.and(containing(textMatcher(FOLDER_NEWS, substring = true))),
             useUnmergedTree = true,
         )
-        assertEquals(1, lists.fetchSemanticsNodes().size)
-        lists[0].performSemanticsAction(SemanticsActions.RequestFocus)
-        awaitFocused(hasAnyDescendant(hasText(FOLDER_NEWS, substring = true)))
+        assertEquals(1, lists.fetch().size)
+        lists[0].performAction(SemanticsActions.RequestFocus)
+        awaitFocused(containing(textMatcher(FOLDER_NEWS, substring = true)))
     }
 
     private fun openSettings() {
         openMore()
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     private fun article(id: String, feedId: String, title: String, publishedAt: Long) =

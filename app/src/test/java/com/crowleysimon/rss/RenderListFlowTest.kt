@@ -4,22 +4,6 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -35,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,7 +43,7 @@ class RenderListFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -109,68 +94,68 @@ class RenderListFlowTest {
     fun timelineRowsRenderTheUnreadAndStarredGlyphs() {
         openTimeline()
         // Unread -> All -> Starred, asserting each step so the wrong filter fails here.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: Starred", substring = true), timeoutMillis = 5_000)
 
         // The label changes before the Starred query emits; until the old rows
         // animate out there are four unread indicators on screen, not one.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag(TAG_UNREAD_DOT, useUnmergedTree = true)
-                .fetchSemanticsNodes().size == 1
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.tags(TAG_UNREAD_DOT, useUnmergedTree = true)
+                .fetch().size == 1
         }
 
         // Only the starred article is listed, and it is unread, so exactly one of each.
-        composeRule.onNodeWithText(ARTICLE_GLYPH).assertIsDisplayed()
-        composeRule.onNodeWithTag(TAG_UNREAD_DOT, useUnmergedTree = true)
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("Unread")
-        composeRule.onNodeWithTag(TAG_STARRED_BADGE, useUnmergedTree = true)
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("Starred")
+        robot.text(ARTICLE_GLYPH).requireDisplayed()
+        robot.tag(TAG_UNREAD_DOT, useUnmergedTree = true)
+            .requireDisplayed()
+            .requireContentDescription("Unread")
+        robot.tag(TAG_STARRED_BADGE, useUnmergedTree = true)
+            .requireDisplayed()
+            .requireContentDescription("Starred")
     }
 
     @Test
     fun selectionClampsWhenTheListShrinksUnderIt() {
         openTimeline()
         // Rows: Glyph, Clamp one, Clamp two, Long. Down x4 from the filter bar selects Long.
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText(ARTICLE_LONG).assertIsDisplayed()
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text(ARTICLE_LONG).requireDisplayed()
 
         // Marking the selected article read removes its row from the Unread filter, so the
         // selection (index 3) is now past the end of a 3-row list and must clamp to
         // Clamp two. Without the clamp the ring vanishes and OK does nothing.
         runBlocking { repository.setRead("render-long", true) }
-        composeRule.waitUntilDoesNotExist(hasText(ARTICLE_LONG), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText(ARTICLE_CLAMP_TWO)))
+        robot.awaitNone(textMatcher(ARTICLE_LONG), timeoutMillis = 5_000)
+        awaitFocused(containing(textMatcher(ARTICLE_CLAMP_TWO)))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_CLAMP_TWO).assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.text(ARTICLE_CLAMP_TWO).requireDisplayed()
     }
 
     @Test
     fun theSourcePickerListsAllFeedsThenFoldersThenFeeds() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("All feeds"), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("All feeds"), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
 
         // Options arrive in two emissions: "All feeds" is in the remembered list from the
         // start, while the folder and feed rows appear when their flows emit. Wait for
         // each label's merged row before measuring any bounds.
         val order = listOf("All feeds", FOLDER_NEWS, FOLDER_ALPHA, FEED_BETA, FEED_ZEBRA)
         order.forEach { label ->
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                runCatching { composeRule.onNodeWithText(label).fetchSemanticsNode() }.isSuccess
+            robot.waitUntil(timeoutMillis = 5_000) {
+                runCatching { robot.text(label).fetch() }.isSuccess
             }
         }
 
         // Folders keep their stored order (News, Alpha); feeds follow by title (Beta, Zebra).
         val tops = order.map { label ->
-            label to composeRule.onNodeWithText(label).getUnclippedBoundsInRoot().top.value
+            label to robot.text(label).boundsInRoot().top.value
         }
         tops.zipWithNext { (above, aboveTop), (below, belowTop) ->
             assertTrue(
@@ -187,24 +172,24 @@ class RenderListFlowTest {
         // The clickable row is one merged node: its title and unread badge read
         // back from the same node. The folder is already the section header, so
         // the row must not repeat it.
-        composeRule.onNodeWithText("1 $FEED_ZEBRA")
-            .assertTextContains("4")
-            .assert(!hasText(FOLDER_NEWS, ignoreCase = true))
+        robot.text("1 $FEED_ZEBRA")
+            .requireSubstring("4")
+            .requireSelector(!textMatcher(FOLDER_NEWS, ignoreCase = true))
     }
 
     @Test
     fun theReaderBodyScrollsWithDownOnTheRealArticle() {
         openLongArticle()
-        composeRule.waitUntilExactlyOneExists(hasText(PARAGRAPH_ONE, substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(PARAGRAPH_ONE, substring = true), timeoutMillis = 5_000)
 
-        val before = composeRule.onNodeWithText(PARAGRAPH_ONE, substring = true)
-            .getUnclippedBoundsInRoot().top.value
+        val before = robot.text(PARAGRAPH_ONE, substring = true)
+            .boundsInRoot().top.value
 
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onNodeWithText(PARAGRAPH_ONE, substring = true)
-                .getUnclippedBoundsInRoot().top.value < before
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.text(PARAGRAPH_ONE, substring = true)
+                .boundsInRoot().top.value < before
         }
     }
 
@@ -219,41 +204,41 @@ class RenderListFlowTest {
         }
 
         // Mark all read is row 4 of More.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Four) }
+        robot.root().keyEvents { pressKey(Key.Four) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("No unread articles"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Undo mark all read").assertDoesNotExist()
+        robot.await(textMatcher("No unread articles"), timeoutMillis = 5_000)
+        robot.text("Undo mark all read").refutePresent()
     }
 
     @Test
     fun extractWithoutALinkIsInert() {
         openLongArticle()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
 
         // Extract full text is row 7.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("7 Extract full text").assertIsDisplayed()
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("7 Extract full text").requireDisplayed()
 
         // OK on the disabled row must do nothing: no extraction attempt, no label flip.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Extracting…").assertDoesNotExist()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.idle()
+        robot.text("Extracting…").refutePresent()
         assertNull(
             "a link-less article must not be extracted",
             runBlocking { repository.getArticle("render-long")?.extractedText },
         )
-        composeRule.onNodeWithText("7 Extract full text").assertIsDisplayed()
+        robot.text("7 Extract full text").requireDisplayed()
     }
 
     @Test
     fun theImportAndExportRowsLaunchTheirDocumentPickers() {
         openMore()
-        val shadow = Shadows.shadowOf(composeRule.activity)
+        val shadow = Shadows.shadowOf(robot.host)
 
         // Import OPML is row 5.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
+        robot.root().keyEvents { pressKey(Key.Five) }
+        robot.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
         val import = shadow.getNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, import.action)
         assertTrue(
@@ -262,8 +247,8 @@ class RenderListFlowTest {
         )
 
         // Export OPML is row 6.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
+        robot.root().keyEvents { pressKey(Key.Six) }
+        robot.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
         val export = shadow.getNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, export.action)
         assertEquals("text/xml", export.type)
@@ -272,40 +257,40 @@ class RenderListFlowTest {
 
     // --- helpers -------------------------------------------------------------------
 
-    private val focusedNodes = SemanticsMatcher("focused nodes") {
+    private val focusedNodes = matcher("focused nodes") {
         it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
         }
     }
 
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_GLYPH), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_GLYPH), timeoutMillis = 5_000)
     }
 
     private fun openLongArticle() {
         openTimeline()
         // Long is the oldest of the four, so it is the fourth row.
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
         openTimeline()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openFeeds() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
     }
 
     private fun longBody(): String = buildString {

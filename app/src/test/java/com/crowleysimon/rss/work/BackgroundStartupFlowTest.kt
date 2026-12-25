@@ -2,13 +2,6 @@ package com.crowleysimon.rss.work
 
 import android.content.Context
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -24,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestRule
@@ -67,7 +61,7 @@ class BackgroundStartupFlowTest {
     }
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @After
     fun tearDown() {
@@ -97,10 +91,7 @@ class BackgroundStartupFlowTest {
         // leaked state cannot matter.
         pressRow(3)
         val nextMinutes = nextInterval(startMinutes)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("3 Refresh: $nextMinutes min"),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("3 Refresh: $nextMinutes min"), timeoutMillis = 5_000)
 
         val updated = awaitUniqueWork("the re-scheduled interval") {
             it.periodicityInfo?.repeatIntervalMillis == nextMinutes * 60_000L
@@ -115,7 +106,7 @@ class BackgroundStartupFlowTest {
     // --- helpers -------------------------------------------------------------------
 
     private fun refreshRowMinutes(): Int {
-        val node = composeRule.onNodeWithText("3 Refresh:", substring = true).fetchSemanticsNode()
+        val node = robot.text("3 Refresh:", substring = true).fetch()
         val label = node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
         return Regex("(\\d+) min").find(label)!!.groupValues[1].toInt()
     }
@@ -126,21 +117,21 @@ class BackgroundStartupFlowTest {
     }
 
     private fun pressRow(row: Int) {
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(row - 1) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKey(android.view.KeyEvent.KEYCODE_STAR)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread {
+            robot.host.dispatchKey(android.view.KeyEvent.KEYCODE_STAR)
         }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
         // Settings is row 7 of More.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     private fun awaitUniqueWork(what: String, condition: (WorkInfo) -> Boolean): WorkInfo {
@@ -152,7 +143,7 @@ class BackgroundStartupFlowTest {
                 .get()
             val info = last.singleOrNull()
             if (info != null && condition(info)) return info
-            composeRule.waitForIdle()
+            robot.idle()
             Thread.sleep(10)
         }
         fail(
