@@ -3,20 +3,6 @@ package com.crowleysimon.rss
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -35,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,7 +51,7 @@ class KeyRepeatFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -115,14 +102,14 @@ class KeyRepeatFlowTest {
         // `*` opens More and `#` opens Search; both are consumed at the root. Each is
         // driven back to the root so the next key really is pressed at the root.
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* at the root")
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_POUND), "# at the root")
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
 
         // Back is deliberately NOT asserted as unconsumed: the Activity boundary reports
         // BACK as consumed (MainActivity has no KEYCODE_BACK branch, so the framework's
@@ -134,48 +121,48 @@ class KeyRepeatFlowTest {
         dispatch(KeyEvent.KEYCODE_BACK)
         assertTrue(
             "Back at the root has nothing to pop, so it finishes the app",
-            composeRule.activity.isFinishing,
+            robot.host.isFinishing,
         )
     }
 
     @Test
     fun heldOkOnTheStarRowStarsTheArticleOnceAndOnlyOnce() {
         openArticleActions()
-        composeRule.onNodeWithText("1 Star").assertIsDisplayed()
+        robot.text("1 Star").requireDisplayed()
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntil(timeoutMillis = 5_000) { articleIsStarred() }
+        robot.waitUntil(timeoutMillis = 5_000) { articleIsStarred() }
 
         // An unguarded handler toggles four times here and lands back on unstarred, so
         // this assertion fails the moment the guard is removed.
         assertTrue("held OK should have starred the article exactly once", articleIsStarred())
         // The row's label is derived from the persisted flag, so it flips too.
-        composeRule.waitUntilExactlyOneExists(hasText("1 Unstar"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Unstar"), timeoutMillis = 5_000)
 
         // The control: the row really is a two-way toggle, so one more initial press
         // unstars it. Without this, "acted once" would also pass if OK did nothing.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { !articleIsStarred() }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.waitUntil(timeoutMillis = 5_000) { !articleIsStarred() }
         assertFalse(articleIsStarred())
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
     }
 
     @Test
     fun heldOkOnSaveOfflineSavesTheArticleAndDoesNotSaveItTwice() {
         openArticleActions()
         // star 1, share 2, browser 3, mark unread 4, offline 5.
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("5 Save offline").assertIsDisplayed()
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("5 Save offline").requireDisplayed()
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntil(timeoutMillis = 5_000) { articleIsSavedOffline() }
+        robot.waitUntil(timeoutMillis = 5_000) { articleIsSavedOffline() }
 
         // Saved and then immediately un-saved is the failure mode a double fire produces.
         assertTrue("held OK should have saved the article offline exactly once", articleIsSavedOffline())
-        composeRule.waitUntilExactlyOneExists(hasText("5 Remove offline"), timeoutMillis = 5_000)
+        robot.await(textMatcher("5 Remove offline"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { !articleIsSavedOffline() }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.waitUntil(timeoutMillis = 5_000) { !articleIsSavedOffline() }
         assertFalse(articleIsSavedOffline())
     }
 
@@ -186,14 +173,14 @@ class KeyRepeatFlowTest {
         // One press-and-hold is four KeyDowns. The initial one stars the article; the
         // three auto-repeats must do nothing, or the star lands back where it started.
         holdKey(KeyEvent.KEYCODE_CALL)
-        composeRule.waitUntil(timeoutMillis = 5_000) { articleIsStarred() }
+        robot.waitUntil(timeoutMillis = 5_000) { articleIsStarred() }
         assertTrue("held Call should have starred the article exactly once", articleIsStarred())
 
         // Press-and-hold again: exactly one more toggle, not four. A guard that only
         // fired on the very first press of the session, or one that let repeats through
         // an even number of times, would show up here.
         holdKey(KeyEvent.KEYCODE_CALL)
-        composeRule.waitUntil(timeoutMillis = 5_000) { !articleIsStarred() }
+        robot.waitUntil(timeoutMillis = 5_000) { !articleIsStarred() }
         assertFalse("a second held Call should unstar exactly once", articleIsStarred())
     }
 
@@ -202,13 +189,13 @@ class KeyRepeatFlowTest {
         openTimeline()
 
         holdKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
 
         // Two pushes would stack a second More, so one Back would still show More.
         // Landing on the timeline is the proof the initial press alone opened it.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     @Test
@@ -220,11 +207,11 @@ class KeyRepeatFlowTest {
         // prompt (a placeholder that hides once text exists) is not a stable marker.
         // The Results hint only exists on Search; Back landing on the timeline then
         // proves the initial press was the only one that pushed the screen.
-        composeRule.waitUntilExactlyOneExists(hasText("Results"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Results"), timeoutMillis = 5_000)
 
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     @Test
@@ -232,12 +219,12 @@ class KeyRepeatFlowTest {
         openMore()
         // Row 2 is Feeds. A held "2" must navigate, and only once.
         holdKey(KeyEvent.KEYCODE_2)
-        composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("UNFILED", substring = true).assertIsDisplayed()
+        robot.awaitNone(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.text("UNFILED", substring = true).requireDisplayed()
 
         // Two activations would stack Feeds twice; one Back would still be in Feeds.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -245,17 +232,17 @@ class KeyRepeatFlowTest {
         openMore()
 
         // More has 7 rows (0..6). One press Down lands on row 2 (index 1: Feeds).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.idle()
 
         // From row 2, the initial press plus three repeats advances four rows to row 6
         // (index 5: Export OPML), and one more Down lands on row 7 (index 6: Settings).
         // A guarded direction would have advanced only one row during the hold (landing
         // on Mark all read instead of Settings).
         holdKey(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
@@ -263,23 +250,23 @@ class KeyRepeatFlowTest {
         openTimeline()
         // The timeline hands focus to the filter bar first; Down enters the list, which
         // is where OK opens an article.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.awaitNone(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
 
         // A second push would leave a Reader underneath this one, so Back would still be
         // in the reader. Landing on the timeline is the proof that OK pushed once.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
 
         // Opening marked the article read, so the default Unread filter now excludes it.
         // That persisted read flag is the second half of the proof: a duplicate push
         // would have run openArticle twice, which is harmless, but a duplicated screen
         // would have trapped Back in the reader.
         assertTrue(articleIsRead())
-        composeRule.onNodeWithText("No articles here yet").assertIsDisplayed()
+        robot.text("No articles here yet").requireDisplayed()
     }
 
     @Test
@@ -287,14 +274,14 @@ class KeyRepeatFlowTest {
         openReader()
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Star").assertIsDisplayed()
+        robot.awaitNone(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.text("1 Star").requireDisplayed()
 
         // On ArticleActions the * key pops. If OK had pushed twice, one pop would land
         // back on ArticleActions and the reader's "Previous" hint would not be back.
         dispatch(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     /**
@@ -312,16 +299,16 @@ class KeyRepeatFlowTest {
     fun aHeldOkOnTheFilterBarCyclesTheStateFilterOnceAndOnlyOnce() {
         openTimeline()
         // The bar owns focus on arrival, with the state field selected.
-        composeRule.onNodeWithText("State: Unread", substring = true).assertIsDisplayed()
+        robot.text("State: Unread", substring = true).requireDisplayed()
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
         // One press and hold is four KeyDowns, and only the first is a press. Four cycles
         // would be a full lap back to Unread, so landing on All is the proof it fired once.
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("State: Unread", substring = true).assertDoesNotExist()
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
+        robot.text("State: Unread", substring = true).refutePresent()
         // Still on the timeline: the filter is a narrowing choice, not a navigation.
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        robot.text(ARTICLE_TITLE).requireDisplayed()
     }
 
     /**
@@ -346,7 +333,7 @@ class KeyRepeatFlowTest {
         // The first Down handed over to the list, so the three repeats walked the cursor to
         // row 4. A guarded direction would have moved it once, to row 2, and the reader
         // would be showing the second article.
-        composeRule.onNodeWithText(ARTICLE_SEED_TITLES.last()).assertIsDisplayed()
+        robot.text(ARTICLE_SEED_TITLES.last()).requireDisplayed()
     }
 
     /**
@@ -366,14 +353,14 @@ class KeyRepeatFlowTest {
 
         // The row is open for editing: the field holds the folder's name. An unguarded
         // commit empties it, which is the whole failure this pins.
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NAMES.first())
+        robot.select(editableMatcher()).requireText(FOLDER_NAMES.first())
 
         // The control: the field is live and a fresh OK still commits, so the assertion
         // above is about the repeats and not about a field that never took the name.
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED_FOLDER)
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText(RENAMED_FOLDER)
         dispatch(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $RENAMED_FOLDER"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 $RENAMED_FOLDER"), timeoutMillis = 5_000)
     }
 
     /**
@@ -388,20 +375,20 @@ class KeyRepeatFlowTest {
         openFeedDetail()
 
         // Name is row 2; OK opens the editor with the current title loaded.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
         // An unguarded handler commits on the first auto-repeat and closes the editor,
         // so this assertion fails the moment the guard is removed.
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FEED_TITLE)
+        robot.select(editableMatcher()).requireText(FEED_TITLE)
 
         // The control: the editor is live and a fresh OK still commits, so the assertion
         // above is about the repeats and not about an editor that never opened.
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED_FEED)
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText(RENAMED_FEED)
         dispatch(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED_FEED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFeedTitle() == RENAMED_FEED }
+        robot.await(textMatcher("2 Name: $RENAMED_FEED"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedFeedTitle() == RENAMED_FEED }
         assertEquals(RENAMED_FEED, storedFeedTitle())
     }
 
@@ -430,7 +417,7 @@ class KeyRepeatFlowTest {
         // The Down that handed over to the list did not move the cursor, so the four in the
         // hold walked it to row 5. A guarded direction would have moved the cursor once, to
         // row 2.
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NAMES.last())
+        robot.select(editableMatcher()).requireText(FOLDER_NAMES.last())
     }
 
     /**
@@ -456,7 +443,7 @@ class KeyRepeatFlowTest {
 
         // Waiting on the renumbered first row is a node query, so it drains the main
         // looper and lets the writes behind the four swaps land before the read below.
-        composeRule.waitUntilExactlyOneExists(hasText("1 ${FOLDER_NAMES[1]}"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 ${FOLDER_NAMES[1]}"), timeoutMillis = 5_000)
         assertEquals(
             "a held Right should carry the selected folder to the bottom, not swap one pair back and forth",
             FOLDER_NAMES.drop(1) + FOLDER_NAMES.first(),
@@ -469,7 +456,7 @@ class KeyRepeatFlowTest {
         // folder walked to row 5 shows up here as the wrong name. Asserting only the
         // stored order would pass even then: the DAO swap alone gets the order right.
         dispatch(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NAMES.first())
+        robot.select(editableMatcher()).requireText(FOLDER_NAMES.first())
     }
 
     /**
@@ -486,7 +473,7 @@ class KeyRepeatFlowTest {
 
         holdKey(KeyEvent.KEYCODE_DPAD_LEFT)
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 ${FOLDER_NAMES.last()}"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 ${FOLDER_NAMES.last()}"), timeoutMillis = 5_000)
         assertEquals(
             "a held Left should carry the selected folder to the top, not swap one pair back and forth",
             listOf(FOLDER_NAMES.last()) + FOLDER_NAMES.dropLast(1),
@@ -516,30 +503,30 @@ class KeyRepeatFlowTest {
     }
 
     private fun dispatch(keyCode: Int, repeatCount: Int = 0) {
-        composeRule.onRoot().performKeyInput {
-            composeRule.activity.dispatchKey(keyCode, repeatCount)
+        robot.root().keyEvents {
+            robot.host.dispatchKey(keyCode, repeatCount)
         }
     }
 
     private fun dispatchDown(keyCode: Int, repeatCount: Int) {
-        composeRule.onRoot().performKeyInput {
-            composeRule.activity.dispatchKeyDown(keyCode, repeatCount)
+        robot.root().keyEvents {
+            robot.host.dispatchKeyDown(keyCode, repeatCount)
         }
     }
 
     private fun dispatchUp(keyCode: Int, repeatCount: Int) {
-        composeRule.onRoot().performKeyInput {
-            composeRule.activity.dispatchKeyUp(keyCode, repeatCount)
+        robot.root().keyEvents {
+            robot.host.dispatchKeyUp(keyCode, repeatCount)
         }
     }
 
     /** [keyCode], returning whether the app consumed the press. */
     private fun keyConsumed(keyCode: Int, repeatCount: Int = 0): Boolean {
         var consumed = false
-        composeRule.runOnUiThread {
-            consumed = composeRule.activity.dispatchKey(keyCode, repeatCount)
+        robot.runOnUiThread {
+            consumed = robot.host.dispatchKey(keyCode, repeatCount)
         }
-        composeRule.waitForIdle()
+        robot.idle()
         return consumed
     }
 
@@ -571,42 +558,42 @@ class KeyRepeatFlowTest {
     private fun openFolders() {
         openMore()
         // Folders is row 3 of More.
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
         // Wait for the rows before pressing Down: the focus assertion below names the
         // first row, so it has to be composed before the handoff.
-        composeRule.waitUntilExactlyOneExists(hasText("1 ${FOLDER_NAMES.first()}", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { listHasFocus("1 ${FOLDER_NAMES.first()}") }
+        robot.await(textMatcher("1 ${FOLDER_NAMES.first()}", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.waitUntil(timeoutMillis = 5_000) { listHasFocus("1 ${FOLDER_NAMES.first()}") }
     }
 
     /** The seeded feed's detail screen (More -> Feeds -> row 1), with its list focused. */
     private fun openFeedDetail() {
         openMore()
         // Feeds is row 2 of More.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED_TITLE", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { listHasFocus("1 $FEED_TITLE") }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: None", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 $FEED_TITLE", substring = true), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { listHasFocus("1 $FEED_TITLE") }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Folder: None", substring = true), timeoutMillis = 5_000)
         // The Name row reads back the loaded title, so waiting for it -- not just the
         // static Folder: None row -- proves the feed query has landed before the hold:
         // OK on the Name row only opens the editor once `feed` is non-null.
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $FEED_TITLE"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { listHasFocus("Refresh now") }
+        robot.await(textMatcher("2 Name: $FEED_TITLE"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { listHasFocus("Refresh now") }
     }
 
     /** Whether some focused node has a descendant [label], which is how a list reads back as focused. */
     private fun listHasFocus(label: String): Boolean {
-        val focused = SemanticsMatcher("focused") {
+        val focused = matcher("focused") {
             it.config.getOrElse(SemanticsProperties.Focused) { false }
         }
-        return composeRule.onAllNodes(
-            focused.and(hasAnyDescendant(hasText(label, substring = true))),
+        return robot.all(
+            focused.and(containing(textMatcher(label, substring = true))),
             useUnmergedTree = true,
-        ).fetchSemanticsNodes().isNotEmpty()
+        ).fetch().isNotEmpty()
     }
 
     /** The stored folder order, which is what the Feeds screen groups by. */
@@ -618,33 +605,33 @@ class KeyRepeatFlowTest {
         runBlocking { repository.getFeed(feedId)?.title }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
         openTimeline()
         dispatch(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openReader() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         // "Previous" is the reader's neighbour hint; the reader's own OK hint is "Actions".
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
     }
 
     private fun openArticleActions() {
         openReader()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
     }
 
     private fun articleIsStarred(): Boolean =

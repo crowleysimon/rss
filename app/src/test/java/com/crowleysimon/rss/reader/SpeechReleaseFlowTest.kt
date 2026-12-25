@@ -2,18 +2,6 @@ package com.crowleysimon.rss.reader
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.isNotEnabled
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.MainActivity
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
@@ -29,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +42,7 @@ class SpeechReleaseFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -111,15 +100,15 @@ class SpeechReleaseFlowTest {
 
         // Down hands focus back to the body: on the speech row Right would move the
         // control selection, not the article. Only the body handles directions as navigation.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
         // "First speech article" is the newer of the two, so the older one is to the Left.
         // If the speaker were shared, the first one's text would be replayed here; the
         // factory has to hand out a fresh one.
-        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilDoesNotExist(hasText("Speaking…"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Second speech article"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isEnabled(), timeoutMillis = 5_000)
+        robot.await(textMatcher("Previous") and enabledMatcher(), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.awaitNone(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Second speech article"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Read aloud") and enabledMatcher(), timeoutMillis = 5_000)
         startSpeaking()
 
         assertEquals(
@@ -149,7 +138,7 @@ class SpeechReleaseFlowTest {
         goBack()
         // All, not Unread: this test opened the All filter, and the timeline comes back on
         // the filter it was left on.
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
 
         // Releasing has to stop the engine too: a released Android TextToSpeech left
         // speaking is the resource leak this assertion exists for.
@@ -164,26 +153,23 @@ class SpeechReleaseFlowTest {
         startSpeaking()
 
         // Right moves the speech row's selection from Read aloud to Stop, and OK presses it.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         val speaker = fakeSpeakers.speakers.single()
         // Stopping clamps the selection back to the Read aloud chip.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Read aloud") and isSelected(),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        robot.await(textMatcher("Read aloud") and selectedMatcher(), timeoutMillis = 5_000)
+        robot.text("Read aloud").requireSelected()
         assertEquals("Stop must reach the engine exactly once", 1, speaker.stopCalls)
         assertEquals(0, speaker.releaseCalls)
         // Stopped, not released: the reader is still open, so the engine is reusable.
-        composeRule.onNode(hasText("Stop") and isNotEnabled()).assertIsNotEnabled()
+        robot.select(textMatcher("Stop") and disabledMatcher()).requireDisabled()
 
         // And it can start again on the same engine. Left returns the selection to
         // Read aloud; Up is a no-op here because the speech row already has focus.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
         assertEquals("restarting must reuse the engine, not build a new one", 1, fakeSpeakers.speakers.size)
         assertEquals(2, speaker.playedTexts.size)
     }
@@ -203,16 +189,16 @@ class SpeechReleaseFlowTest {
         openArticle("First speech article")
 
         // Up from the body reaches the speech row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
-        composeRule.onNodeWithText("No readable text").assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.select(textMatcher("Read aloud") and disabledMatcher()).requireDisabled()
+        robot.text("No readable text").requireDisplayed()
         assertTrue("no engine may be created for an unreadable article", fakeSpeakers.speakers.isEmpty())
     }
 
     // --- helpers -------------------------------------------------------------------
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     /**
@@ -220,28 +206,28 @@ class SpeechReleaseFlowTest {
      * focus on arrival, so OK is the whole interaction.
      */
     private fun openAllFilter() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
     }
 
     private fun openArticle(title: String) {
-        val filterBar = hasText("State: All", substring = true)
-        composeRule.waitUntilExactlyOneExists(filterBar, timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        val filterBar = textMatcher("State: All", substring = true)
+        robot.await(filterBar, timeoutMillis = 5_000)
+        robot.await(textMatcher(title), timeoutMillis = 5_000)
         // The timeline autofocuses the filter bar; Down enters the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         // The filter bar is gone the moment the reader is up, so its absence is the change.
-        composeRule.waitUntilDoesNotExist(filterBar, timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        robot.awaitNone(filterBar, timeoutMillis = 5_000)
+        robot.await(textMatcher(title), timeoutMillis = 5_000)
     }
 
     /** Focuses the speech row and presses its first control, which is Read aloud. */
     private fun startSpeaking() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
     }
 
     private fun article(

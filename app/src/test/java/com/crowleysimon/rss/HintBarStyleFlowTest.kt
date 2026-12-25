@@ -1,8 +1,5 @@
 package com.crowleysimon.rss
 
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.settings.HintBarStyle
 import com.crowleysimon.rss.settings.SettingsStore
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -11,6 +8,7 @@ import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +23,7 @@ class HintBarStyleFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var settings: SettingsStore
@@ -42,26 +40,26 @@ class HintBarStyleFlowTest {
     @Test
     fun `the default style shows the hint bar`() {
         // The store default is DEFAULT, so the bar is shown before any write.
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Refresh"), timeoutMillis = 5_000)
 
         // Set a NON-default style first. The old test set DEFAULT, which is already the
         // store's default, so the bar was there before the write and the assertion proved
         // nothing. OFF is the observable non-default (COMPACT differs only in metrics the
         // JVM cannot read), and DEFAULT then has to bring the bar back.
         setStyle(HintBarStyle.OFF)
-        composeRule.waitUntilDoesNotExist(hasText("Refresh"), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("Refresh"), timeoutMillis = 5_000)
 
         setStyle(HintBarStyle.DEFAULT)
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Refresh").assertExists()
+        robot.await(textMatcher("Refresh"), timeoutMillis = 5_000)
+        robot.text("Refresh").requirePresent()
     }
 
     @Test
     fun `off hides the hint bar`() {
         // The bar is shown under the store default before the write, so the negative below
         // is a real disappearance and not a screen that never composed.
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Refresh"), timeoutMillis = 5_000)
 
         setStyle(HintBarStyle.OFF)
 
@@ -70,7 +68,7 @@ class HintBarStyleFlowTest {
         // The old `runBlocking { settings.hintBarStyle.first { ... } }` only proved the
         // store had changed and pumped nothing, so the assertion could race the
         // recomposition.
-        composeRule.waitUntilDoesNotExist(hasText("Refresh"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Refresh").assertDoesNotExist()
+        robot.awaitNone(textMatcher("Refresh"), timeoutMillis = 5_000)
+        robot.text("Refresh").refutePresent()
     }
 }

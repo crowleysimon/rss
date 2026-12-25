@@ -1,15 +1,6 @@
 package com.crowleysimon.rss.ui.screens.feeds
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.testing.FakeRefresher
 import com.crowleysimon.rss.testing.MainDispatcherRule
@@ -17,6 +8,7 @@ import com.crowleysimon.rss.testing.ScreenFixture
 import com.crowleysimon.rss.ui.theme.RssTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,65 +27,45 @@ class UnsubscribeDialogHintsTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    @get:Rule
-    val composeRule = createComposeRule()
-
     private val fixture = ScreenFixture()
+
+    @get:Rule(order = 0)
+    val robot = unsubscribeDialogRobot(fixture)
+
 
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    private fun show(feedId: String) {
-        val viewModel = fixture.tracked(
-            FeedsViewModel(repository = fixture.repository, refresher = FakeRefresher()),
-        )
-        composeRule.setContent {
-            RssTheme {
-                FeedDetailScreen(
-                    feedId = feedId,
-                    controller = fixture.controller,
-                    onClose = {},
-                    onDeleted = {},
-                    viewModel = viewModel,
-                )
-            }
-        }
-    }
+
 
     @Test
     fun dialogHidesHintBarAndBackDismissesTheModal() {
         val feedId = runBlocking { fixture.addFeed("Alpha") }
-        show(feedId)
-        composeRule.waitUntilAtLeastOneExists(hasText("Alpha"), timeoutMillis = 5_000)
+        robot.show(feedId)
+        robot.awaitAny(textMatcher("Alpha"), timeoutMillis = 5_000)
 
         // Normal FeedDetail omits obvious hints.
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
 
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilAtLeastOneExists(
-            hasText(fixture.str(R.string.feeddetail_unsubscribe_title, "Alpha")),
-            timeoutMillis = 5_000,
-        )
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitAny(textMatcher(fixture.str(R.string.feeddetail_unsubscribe_title, "Alpha")), timeoutMillis = 5_000)
 
         // ConfirmDialog owns its buttons; no hint bar renders behind the modal.
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.tag("hint-bar").refutePresent()
 
         // Right moves focus to the dialog's confirm button.
-        val dialogCancel = composeRule.onNode(hasText("Cancel") and hasAnyAncestor(isDialog()))
-        dialogCancel.assertIsFocused()
-        dialogCancel.performKeyInput { pressKey(Key.DirectionRight) }
-        val dialogConfirm = composeRule.onNode(hasText("Unsubscribe") and hasAnyAncestor(isDialog()))
-        dialogConfirm.assertIsFocused()
+        val dialogCancel = robot.select(textMatcher("Cancel") and insideDialog())
+        dialogCancel.requireFocused()
+        dialogCancel.keyEvents { pressKey(Key.DirectionRight) }
+        val dialogConfirm = robot.select(textMatcher("Unsubscribe") and insideDialog())
+        dialogConfirm.requireFocused()
 
         // Back dismisses the dialog and keeps the screen intact with no hint bar.
-        dialogConfirm.performKeyInput { pressKey(Key.Back) }
-        composeRule.waitUntilDoesNotExist(
-            hasText(fixture.str(R.string.feeddetail_unsubscribe_title, "Alpha")),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        dialogConfirm.keyEvents { pressKey(Key.Back) }
+        robot.awaitNone(textMatcher(fixture.str(R.string.feeddetail_unsubscribe_title, "Alpha")), timeoutMillis = 5_000)
+        robot.tag("hint-bar").refutePresent()
     }
 }

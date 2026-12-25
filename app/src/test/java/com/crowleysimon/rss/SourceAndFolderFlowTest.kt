@@ -5,18 +5,6 @@ import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.ArticleFilter
@@ -41,6 +29,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,7 +58,7 @@ class SourceAndFolderFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -120,54 +109,45 @@ class SourceAndFolderFlowTest {
     fun choosingAFolderInTheSourcePickerNarrowsTheTimelineAndTheUnreadCount() {
         awaitTimeline()
         // The source field is the second field on the filter bar, so Right then OK.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Source"), timeoutMillis = 5_000)
 
         // Options are All feeds, then the folders in order, then the feeds. News is second.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilAtLeastOneExists(hasText("News", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.awaitAny(textMatcher("News", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // Back on the timeline, and only the chosen folder's articles are on it. The
         // count in the header is the narrowed one, which is the number the user reads to
         // decide whether they picked the right source.
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Market falls").assertIsDisplayed()
-        composeRule.onNodeWithText("Compiler released").assertDoesNotExist()
+        robot.awaitNone(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 unread", substring = true), timeoutMillis = 5_000)
+        robot.text("Market falls").requireDisplayed()
+        robot.text("Compiler released").refutePresent()
         // The filter bar names the source the user chose, so the state is visible even
         // once the list has scrolled away from it.
-        composeRule.onNodeWithText("Source: News", substring = true).assertIsDisplayed()
+        robot.text("Source: News", substring = true).requireDisplayed()
     }
 
     @Test
     fun choosingAllFeedsAgainWidensTheTimelineBackToEverything() {
         chooseSource("News")
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 unread", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("1 unread", substring = true), timeoutMillis = 5_000)
 
         // Reopening the picker starts on the current source, so the way back to
         // "All feeds" is Up rather than Down. Getting this wrong would leave the user
         // stuck in a folder they can only leave by restarting the app.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Market falls").assertIsDisplayed()
-        composeRule.onNodeWithText("Compiler released").assertIsDisplayed()
+        robot.awaitNone(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.await(textMatcher("2 unread", substring = true), timeoutMillis = 5_000)
+        robot.text("Market falls").requireDisplayed()
+        robot.text("Compiler released").requireDisplayed()
     }
 
     // ---------------------------------------------------------------- folders
@@ -176,7 +156,7 @@ class SourceAndFolderFlowTest {
     fun reorderingFoldersChangesTheOrderTheFeedsScreenListsThemIn() {
         openFolders()
         // The cursor starts on the first folder, and Right moves it down the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
 
         // The rows renumber, so "1" now names the folder the user moved up. Waiting on
         // that row is also what lets the move finish: the write is queued on the main
@@ -184,8 +164,8 @@ class SourceAndFolderFlowTest {
         // from *inside* a database read, which put the read and the write in each other's
         // way. The swap itself is a single transaction, so a reader cannot catch it
         // half-applied even now.
-        composeRule.waitUntilExactlyOneExists(hasText("1 Tech"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Tech").assertIsDisplayed()
+        robot.await(textMatcher("1 Tech"), timeoutMillis = 5_000)
+        robot.text("1 Tech").requireDisplayed()
         // And the order is stored, not merely redrawn.
         assertEquals(
             "the order the user arranged should be the stored order",
@@ -207,19 +187,19 @@ class SourceAndFolderFlowTest {
     fun renamingAFolderChangesTheNameEverywhereItIsShown() {
         openFolders()
         // OK on a folder loads its name into the field for editing; a second OK commits.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput("World")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText("World")
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // Wait on the rendered row: a node query idles the compose clock and the main
         // looper, so it drains the write. The old wait read the database from inside the
         // predicate, which pumps nothing, so the assertions below could race it.
-        composeRule.waitUntilExactlyOneExists(hasText("1 World"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 World"), timeoutMillis = 5_000)
         // The list renames in place, and the other folder is left exactly where it was:
         // a rename is not a re-add, which would have changed the order as a side effect.
-        composeRule.onNodeWithText("1 World").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Tech").assertIsDisplayed()
+        robot.text("1 World").requireDisplayed()
+        robot.text("2 Tech").requireDisplayed()
         // And the rename is stored, not merely redrawn.
         assertEquals(
             "the renamed folder should be the stored one",
@@ -230,8 +210,8 @@ class SourceAndFolderFlowTest {
         openFeeds()
         // And it is the same name on the screen that groups feeds by it, which is the
         // only place a user ever reads a folder name back.
-        composeRule.onNodeWithText("WORLD").assertIsDisplayed()
-        composeRule.onNodeWithText("NEWS").assertDoesNotExist()
+        robot.text("WORLD").requireDisplayed()
+        robot.text("NEWS").refutePresent()
     }
 
     // --------------------------------------------------- subscription + prompt
@@ -250,12 +230,12 @@ class SourceAndFolderFlowTest {
 
         openAddFeed()
         typeUrlAndFetchPreview()
-        composeRule.onNodeWithText("Subscribe", substring = true).assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.text("Subscribe", substring = true).requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // The prompt was requested, which is what the screen does instead of quietly
         // subscribing: the user is told, and the feed is still stored either way.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             lastRequestedPermission() == Manifest.permission.POST_NOTIFICATIONS
         }
         assertEquals(
@@ -265,7 +245,7 @@ class SourceAndFolderFlowTest {
         )
         // Robolectric never answers the prompt, so the preview must still be waiting —
         // and the subscription must not be lost because the user has not answered yet.
-        composeRule.onNodeWithText("Feed preview").assertIsDisplayed()
+        robot.text("Feed preview").requireDisplayed()
         val feed = runBlocking { repository.getFeedByUrl(network.feedUrl()) }
         assertNotNull("the subscription must be stored even though the prompt is unanswered", feed)
         assertEquals("Prompted Feed", feed!!.title)
@@ -287,16 +267,13 @@ class SourceAndFolderFlowTest {
 
         openAddFeed()
         typeUrlAndFetchPreview()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // No prompt this time, so the preview completes: back to Add feed, where the
         // preview was opened from. That is the whole point of remembering the prompt.
         // The URL stays in the field, so the header marks the screen, not the
         // placeholder (which only shows while the field is empty).
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Add feed"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("Add feed"), timeoutMillis = 10_000)
         assertNull(
             "a second subscription must not ask again once the user has been prompted",
             lastRequestedPermission(),
@@ -307,30 +284,21 @@ class SourceAndFolderFlowTest {
     // ---------------------------------------------------------------- helpers
 
     private fun openAddFeed() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: Unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText(
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher(
                 ApplicationProvider.getApplicationContext<Application>()
                     .getString(R.string.addfeed_search_or_url_label),
-            ),
-            timeoutMillis = 5_000,
-        )
+            ), timeoutMillis = 5_000)
     }
 
     /** Types the served URL and previews it through the real fetcher and parser. */
     private fun typeUrlAndFetchPreview() {
-        composeRule.onNode(hasSetTextAction()).performTextInput(network.feedUrl())
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Subscribe", substring = true),
-            timeoutMillis = 10_000,
-        )
+        robot.select(editableMatcher()).enterText(network.feedUrl())
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Subscribe", substring = true), timeoutMillis = 10_000)
     }
 
     private fun denyNotificationPermission() {
@@ -339,7 +307,7 @@ class SourceAndFolderFlowTest {
     }
 
     private fun lastRequestedPermission(): String? =
-        Shadows.shadowOf(composeRule.activity).lastRequestedPermission?.requestedPermissions
+        Shadows.shadowOf(robot.host).lastRequestedPermission?.requestedPermissions
             ?.singleOrNull()
 
     private suspend fun folderNames(): List<String> =
@@ -381,29 +349,23 @@ class SourceAndFolderFlowTest {
 
     /** Folder rows are numbered for the d-pad, so the name is a substring of "1 News". */
     private fun awaitFolderRow(name: String) {
-        composeRule.waitUntilAtLeastOneExists(
-            hasText(name, substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitAny(textMatcher(name, substring = true), timeoutMillis = 5_000)
     }
 
     private fun awaitTimeline() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: Unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilExactlyOneExists(hasText("Market falls"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Market falls"), timeoutMillis = 5_000)
     }
 
     /** The source picker starts on the current source, so Down once is the second option. */
     private fun chooseSource(name: String) {
         awaitTimeline()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilAtLeastOneExists(hasText(name, substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Source"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.awaitAny(textMatcher(name, substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
     }
 
     private companion object {
@@ -413,13 +375,13 @@ class SourceAndFolderFlowTest {
     private fun openFolders() {
         openMore()
         // Folders is row 3 of More.
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
         // Wait for the rows before pressing Down: the focus assertion below names the
         // first row, so it has to be composed before the handoff.
         awaitFolderRow("News")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
         awaitFolderListFocused()
     }
 
@@ -429,14 +391,14 @@ class SourceAndFolderFlowTest {
      * makes a swallowed Down a failure here rather than a mysterious "nothing happened".
      */
     private fun awaitFolderListFocused() {
-        val focused = SemanticsMatcher("focused") {
+        val focused = matcher("focused") {
             it.config.getOrElse(SemanticsProperties.Focused) { false }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(
-                focused.and(hasAnyDescendant(hasText("1 News", substring = true))),
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(
+                focused.and(containing(textMatcher("1 News", substring = true))),
                 useUnmergedTree = true,
-            ).fetchSemanticsNodes().isNotEmpty()
+            ).fetch().isNotEmpty()
         }
     }
 
@@ -445,31 +407,28 @@ class SourceAndFolderFlowTest {
      * returning from row 3 means one Up rather than a re-count from the top.
      */
     private fun openFeeds() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.await(textMatcher("More"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         // "2 Feeds" is the row we just left; the bare title is the screen itself.
-        composeRule.waitUntilExactlyOneExists(hasText("Feeds"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Feeds"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: Unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     /** The first folder section the Feeds screen lists, in the order it lists them. */
     private fun firstSectionHeader(vararg candidates: String): String? =
-        composeRule.onAllNodes(
-            SemanticsMatcher("section header") { node ->
+        robot.all(
+            matcher("section header") { node ->
                 node.config.getOrElse(SemanticsProperties.Text) { emptyList() }
                     .any { it.text in candidates }
             },
-        ).fetchSemanticsNodes()
+        ).fetch()
             .first()
             .config[SemanticsProperties.Text]
             .first { it.text in candidates }

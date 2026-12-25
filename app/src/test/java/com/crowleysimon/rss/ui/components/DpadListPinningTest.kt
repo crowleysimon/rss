@@ -9,12 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,11 +27,11 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DpadListPinningTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = componentRobot()
 
     @Test
     fun theListFillsItsWeightedSlotSoAFollowingBarPinsToTheBottom() {
-        composeRule.setContent {
+        robot.show {
             MaterialTheme {
                 Column(modifier = Modifier.fillMaxSize()) {
                     DpadList(
@@ -49,8 +46,8 @@ class DpadListPinningTest {
                 }
             }
         }
-        val gap = composeRule.onRoot().getBoundsInRoot().bottom -
-            composeRule.onNodeWithTag("bar").getBoundsInRoot().bottom
+        val gap = robot.root().bounds().bottom -
+            robot.tag("bar").bounds().bottom
         assertTrue("the bar must pin to the root bottom (gap=$gap)", gap < 8.dp)
     }
 }

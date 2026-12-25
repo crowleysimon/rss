@@ -1,11 +1,6 @@
 package com.crowleysimon.rss.ui
 
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -17,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,7 +45,7 @@ class HintBarEdgeToEdgeTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Before
     fun setUp() {
@@ -59,11 +55,11 @@ class HintBarEdgeToEdgeTest {
     @Test
     fun theHintBarBackgroundReachesTheBottomOfTheScreen() {
         val navBarPx = 96
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Refresh"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread {
+        robot.runOnUiThread {
             ViewCompat.dispatchApplyWindowInsets(
-                composeRule.activity.window.decorView,
+                robot.host.window.decorView,
                 WindowInsetsCompat.Builder()
                     .setInsets(
                         WindowInsetsCompat.Type.navigationBars(),
@@ -72,9 +68,9 @@ class HintBarEdgeToEdgeTest {
                     .build(),
             )
         }
-        composeRule.waitForIdle()
+        robot.idle()
 
-        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+        val pixels = robot.root().image().toPixelMap()
         val centre = pixels.width / 2
         val bottom = pixels[centre, pixels.height - 2]
         // Inset above the bottom edge: inside the hint bar whether or not the bar covers the
@@ -86,7 +82,7 @@ class HintBarEdgeToEdgeTest {
         // The injected inset has to reach Compose, otherwise the pixel samples below would agree
         // for the wrong reason. The hint content stays clear of the navigation bar in both the
         // broken and fixed layouts, so this holds before and after the port.
-        val refresh = composeRule.onNodeWithText("Refresh").fetchSemanticsNode()
+        val refresh = robot.text("Refresh").fetch()
         assertTrue(
             "the injected navigation-bar inset must keep the hint content clear of the bottom",
             refresh.boundsInRoot.bottom <= pixels.height - navBarPx,

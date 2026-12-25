@@ -2,16 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -29,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +43,7 @@ class SearchAndSettingsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -96,12 +87,12 @@ class SearchAndSettingsFlowTest {
         openSearch()
 
         // The field owns focus on arrival, which is why typing needs no key press first.
-        composeRule.onNode(hasSetTextAction()).performTextInput("coroutines")
-        composeRule.waitUntilExactlyOneExists(hasText("Coroutines explained"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Gardening in June").assertDoesNotExist()
-        composeRule.onNodeWithText("Coroutines explained").assertIsDisplayed()
+        robot.select(editableMatcher()).enterText("coroutines")
+        robot.await(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
+        robot.text("Gardening in June").refutePresent()
+        robot.text("Coroutines explained").requireDisplayed()
         // The row names its feed, so the user can tell where the hit came from.
-        composeRule.onNodeWithText("Kotlin Weekly").assertIsDisplayed()
+        robot.text("Kotlin Weekly").requireDisplayed()
     }
 
     @Test
@@ -114,19 +105,19 @@ class SearchAndSettingsFlowTest {
         }
         openSearch()
 
-        composeRule.onNode(hasSetTextAction()).performTextInput("structured concurrency")
-        composeRule.waitUntilExactlyOneExists(hasText("Untitled changelog"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Untitled changelog").assertIsDisplayed()
+        robot.select(editableMatcher()).enterText("structured concurrency")
+        robot.await(textMatcher("Untitled changelog"), timeoutMillis = 5_000)
+        robot.text("Untitled changelog").requireDisplayed()
     }
 
     @Test
     fun openingASearchResultShowsTheArticleAndReturnsToTheTimeline() {
         openSearch()
-        composeRule.onNode(hasSetTextAction()).performTextInput("coroutines")
-        composeRule.waitUntilExactlyOneExists(hasText("Coroutines explained"), timeoutMillis = 5_000)
+        robot.select(editableMatcher()).enterText("coroutines")
+        robot.await(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // Three waits, and the order matters. `AnimatedContent` keeps the outgoing screen
         // composed for the length of the slide, so Search and the timeline are both still
@@ -134,48 +125,48 @@ class SearchAndSettingsFlowTest {
         // the timeline's row as well as the reader's header. Waiting for the reader alone
         // therefore leaves two nodes, one of them mid-transition and not displayed.
         // Settle in the order screens are torn down: search first, then the timeline.
-        composeRule.waitUntilDoesNotExist(hasText("Search: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Coroutines explained"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Coroutines explained").assertIsDisplayed()
+        robot.awaitNone(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
+        robot.text("Coroutines explained").requireDisplayed()
         // "Read aloud" is the reader's speech control, so the screen really is the reader.
-        composeRule.onNodeWithText("Read aloud").assertIsDisplayed()
+        robot.text("Read aloud").requireDisplayed()
 
         // Search replaces its own slot in the stack rather than pushing, so Back from the
         // reader it opened lands on the timeline and not back in Search.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
         // Wait for the positive first: the opened article is read now, so the unread count
         // drops to one and the row leaves the Unread filter. Asserting the row's absence
         // before that has settled would be a race, not a check.
-        composeRule.waitUntilExactlyOneExists(hasText("1 unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Coroutines explained").assertDoesNotExist()
-        composeRule.onNodeWithText("Gardening in June").assertIsDisplayed()
+        robot.await(textMatcher("1 unread", substring = true), timeoutMillis = 5_000)
+        robot.text("Coroutines explained").refutePresent()
+        robot.text("Gardening in June").requireDisplayed()
     }
 
     @Test
     fun aQueryThatMatchesNothingDropsTheResultsAndKeepsTheQueryInTheField() {
         openSearch()
-        composeRule.onNode(hasSetTextAction()).performTextInput("coroutines")
-        composeRule.waitUntilExactlyOneExists(hasText("Coroutines explained"), timeoutMillis = 5_000)
+        robot.select(editableMatcher()).enterText("coroutines")
+        robot.await(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
 
         // performTextInput appends, so this narrows the query to one nothing matches. The
         // field keeps the whole query so the user can see and correct it.
-        composeRule.onNode(hasSetTextAction()).performTextInput(" zzz")
-        composeRule.waitUntilDoesNotExist(hasText("Coroutines explained"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("coroutines zzz").assertIsDisplayed()
+        robot.select(editableMatcher()).enterText(" zzz")
+        robot.awaitNone(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
+        robot.text("coroutines zzz").requireDisplayed()
     }
 
     @Test
     fun poundFromTheTimelineOpensSearchWithAnEmptyField() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
 
         // Nothing has been typed, so nothing is listed, and Back closes the screen.
-        composeRule.onNodeWithText("Coroutines explained").assertDoesNotExist()
+        robot.text("Coroutines explained").refutePresent()
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
     }
 
     // --- settings ------------------------------------------------------------------
@@ -183,11 +174,11 @@ class SearchAndSettingsFlowTest {
     @Test
     fun theRefreshIntervalRowCyclesAndPersistsTheNewValue() {
         openSettings()
-        composeRule.onNodeWithText("3 Refresh: 60 min").assertIsDisplayed()
+        robot.text("3 Refresh: 60 min").requireDisplayed()
 
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("3 Refresh: 180 min"), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("3 Refresh: 180 min"), timeoutMillis = 5_000)
         assertEquals(180, runBlocking { settings.refreshIntervalMinutes.first() })
 
         // And it wraps: from 180 the row cycles 360 -> 720 -> 1440 -> 15, so the last
@@ -206,17 +197,17 @@ class SearchAndSettingsFlowTest {
         openSettings()
 
         // Wi-Fi only is row 4; fresh state is Off.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("4 Wi-Fi only: Off").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("4 Wi-Fi only: On"), timeoutMillis = 5_000)
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("4 Wi-Fi only: Off").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("4 Wi-Fi only: On"), timeoutMillis = 5_000)
         assertEquals(true, runBlocking { settings.wifiOnly.first() })
 
         // Images is row 6; fresh state is On.
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("6 Images: On").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("6 Images: Off"), timeoutMillis = 5_000)
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("6 Images: On").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("6 Images: Off"), timeoutMillis = 5_000)
         assertEquals(false, runBlocking { settings.loadImages.first() })
     }
 
@@ -225,21 +216,21 @@ class SearchAndSettingsFlowTest {
         // Hint bar -> Compact hides the numbers but keeps the labels, so the point is the
         // header: MainActivity reads the store and re-provides it to every screen.
         runBlocking { settings.setHintBarStyle(com.crowleysimon.rss.settings.HintBarStyle.OFF) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("Refresh"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.awaitNone(textMatcher("Refresh"), timeoutMillis = 5_000)
 
         openSettings()
-        composeRule.waitUntilExactlyOneExists(hasText("2 Hint bar: Off"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 Hint bar: Off").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Hint bar: Default"), timeoutMillis = 5_000)
+        robot.await(textMatcher("2 Hint bar: Off"), timeoutMillis = 5_000)
+        robot.text("2 Hint bar: Off").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("2 Hint bar: Default"), timeoutMillis = 5_000)
 
         goBack()
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Refresh").assertIsDisplayed()
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Refresh"), timeoutMillis = 5_000)
+        robot.text("Refresh").requireDisplayed()
     }
 
     @Test
@@ -273,8 +264,8 @@ class SearchAndSettingsFlowTest {
         }
         openSettings()
         // "Keep articles" is row 7.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("7 Keep articles: 500").assertIsDisplayed()
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("7 Keep articles: 500").requireDisplayed()
 
         // Star the oldest article, which is one a plain prune would delete. Pruning must
         // skip it: a star is a promise the article is kept.
@@ -311,8 +302,8 @@ class SearchAndSettingsFlowTest {
      * presses without a wait between them can both step off the same starting value.
      */
     private fun cycleTheme(expectedLabel: String, expectedMode: ThemeMode) {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText(expectedLabel), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher(expectedLabel), timeoutMillis = 5_000)
         assertEquals(expectedMode, runBlocking { settings.themeMode.first() })
     }
 
@@ -322,51 +313,45 @@ class SearchAndSettingsFlowTest {
      * presses without a wait between them can both step off the same starting value.
      */
     private fun cycleRefreshInterval(expected: Int) {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("3 Refresh: $expected min"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("3 Refresh: $expected min"), timeoutMillis = 5_000)
         assertEquals(expected, runBlocking { settings.refreshIntervalMinutes.first() })
     }
 
     /** The same, for the retention cap, which cycles 500 -> 1000 -> 5000 -> 100. */
     private fun cycleRetention(expectedCap: Int) {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("7 Keep articles: $expectedCap"),
-            timeoutMillis = 5_000,
-        )
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("7 Keep articles: $expectedCap"), timeoutMillis = 5_000)
         // SettingsViewModel persists the cap before running repository.pruneAll(next), and
         // publishes the status line only once the prune completes. Waiting for it prevents
         // subsequent assertions from racing ahead of the Room prune.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Keeping $expectedCap newest per feed"),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("Keeping $expectedCap newest per feed"), timeoutMillis = 5_000)
         assertEquals(expectedCap, runBlocking { settings.retentionCap.first() })
     }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Coroutines explained"), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("Coroutines explained"), timeoutMillis = 5_000)
     }
 
     private fun openSearch() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
     }
 
     private fun openSettings() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
         // Settings is row 7 of More.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme: System"), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme: System"), timeoutMillis = 5_000)
     }
 
     private fun article(

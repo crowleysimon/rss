@@ -2,15 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.printToString
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -33,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,7 +54,7 @@ class ReaderTextPipelineFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -112,11 +104,8 @@ class ReaderTextPipelineFlowTest {
         openReader()
 
         // The saved text is the served page's, not the feed's: that is the whole feature.
-        composeRule.waitUntilExactlyOneExists(
-            hasText(EXTRACTED_SENTENCE, substring = true),
-            timeoutMillis = 10_000,
-        )
-        composeRule.onNodeWithText("Teaser only.").assertDoesNotExist()
+        robot.await(textMatcher(EXTRACTED_SENTENCE, substring = true), timeoutMillis = 10_000)
+        robot.text("Teaser only.").refutePresent()
         val stored = article().extractedText
         assertNotNull("the extraction should be persisted, not just shown", stored)
         assertTrue(
@@ -150,11 +139,8 @@ class ReaderTextPipelineFlowTest {
 
         // The extractor was asked even though the feed body was long, because its visible
         // text is only link labels and counts. The real article replaces it on screen.
-        composeRule.waitUntilExactlyOneExists(
-            hasText(EXTRACTED_SENTENCE, substring = true),
-            timeoutMillis = 10_000,
-        )
-        composeRule.onNodeWithText("Points: 48").assertDoesNotExist()
+        robot.await(textMatcher(EXTRACTED_SENTENCE, substring = true), timeoutMillis = 10_000)
+        robot.text("Points: 48").refutePresent()
         assertEquals("the linked page should have been fetched once", 1, server.requestCount)
         val stored = article().extractedText
         assertNotNull("the extraction should be persisted, not just shown", stored)
@@ -172,10 +158,7 @@ class ReaderTextPipelineFlowTest {
         server.enqueue(MockResponse().setBody(articlePage(EXTRACTED_SENTENCE)))
 
         openReader()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Feed body sentence.", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("Feed body sentence.", substring = true), timeoutMillis = 5_000)
         // Real prose is worth reading as-is, so opening it must not silently fetch the page.
         assertNull("no extraction should have been requested", server.takeRequest(2, TimeUnit.SECONDS))
         assertNull("nothing should have been extracted", article().extractedText)
@@ -192,27 +175,21 @@ class ReaderTextPipelineFlowTest {
 
         openReader()
         // The reader is showing the feed's own text, which is the state the row is offered from.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Feed body sentence.", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("Feed body sentence.", substring = true), timeoutMillis = 5_000)
 
         server.enqueue(MockResponse().setBody(articlePage(FORCED_SENTENCE)))
         openActions()
         // The rows are star, share, browser, mark unread, offline, links, extract, so
         // extract is the seventh. The Links row is present but disabled: the feed body
         // carried no anchors, and a disabled row still takes a number.
-        composeRule.onNodeWithText("7 Extract full text").assertIsDisplayed()
+        robot.text("7 Extract full text").requireDisplayed()
         pressRow(7)
 
         // "Extracting…" is transient — the real fetch can finish before the frame lands —
         // so the proof that the row fired is what it produced, below.
         goBack()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(FORCED_SENTENCE, substring = true),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher(FORCED_SENTENCE, substring = true), timeoutMillis = 10_000)
         assertTrue(
             "the forced extraction should be persisted too",
             article().extractedText!!.contains(FORCED_SENTENCE),
@@ -226,7 +203,7 @@ class ReaderTextPipelineFlowTest {
 
         openReader()
         // The reader still shows what the feed gave it: a failed fetch is not a blank screen.
-        composeRule.waitUntilExactlyOneExists(hasText("Teaser only."), timeoutMillis = 10_000)
+        robot.await(textMatcher("Teaser only."), timeoutMillis = 10_000)
 
         // The first visit's request has to have been *made* before anything is counted. The
         // reader shows the feed's own text the moment the article is rendered and the fetch
@@ -234,21 +211,21 @@ class ReaderTextPipelineFlowTest {
         // the machine was busy -- and then the first visit's own request arrived later and
         // was counted as the second visit's. Waiting for the request the 404 answers is what
         // makes the comparison below mean "not retried" rather than "not yet".
-        composeRule.waitUntil(timeoutMillis = 10_000) { server.requestCount == 1 }
+        robot.waitUntil(timeoutMillis = 10_000) { server.requestCount == 1 }
         assertNull("a failed extraction must not be written to Room", article().extractedText)
 
         // Reopening the article must not refetch: the attempt is remembered, so a broken
         // link does not turn every visit into another request. The article is read now, so
         // the revisit has to be under the All filter or there is no row to open.
         goBack()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
         openAllFilter()
         openReader(state = "All")
-        composeRule.waitUntilExactlyOneExists(hasText("Teaser only."), timeoutMillis = 5_000)
+        robot.await(textMatcher("Teaser only."), timeoutMillis = 5_000)
         // The decision not to retry is made while the article is rendered, and the reader is
         // showing it, so nothing is left in flight to be counted late.
-        composeRule.waitForIdle()
+        robot.idle()
         assertEquals(
             "the failed extraction should be attempted once, not on every visit",
             1,
@@ -274,13 +251,10 @@ class ReaderTextPipelineFlowTest {
         openReader()
         openActions()
         // star, share, browser, mark unread, then offline.
-        composeRule.onNodeWithText("5 Save offline").assertIsDisplayed()
+        robot.text("5 Save offline").requireDisplayed()
         pressRow(5)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("5 Remove offline"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("5 Remove offline"), timeoutMillis = 10_000)
         assertTrue("the flag should be persisted", article().savedOffline)
         assertTrue(
             "the image should have been fetched over HTTP, saw ${server.requestCount} requests",
@@ -291,15 +265,12 @@ class ReaderTextPipelineFlowTest {
         assertEquals("one file per image, got ${pinned.map { it.name }}", 1, pinned.size)
         assertEquals("image-bytes", pinned.single().readText())
         // With every image on disk there is nothing to retry, so the row is not offered.
-        composeRule.onNodeWithText("Retry images", substring = true).assertDoesNotExist()
+        robot.text("Retry images", substring = true).refutePresent()
 
         // Removing the offline copy takes the file with it, which is the point of the row.
-        composeRule.onNodeWithText("5 Remove offline").assertIsDisplayed()
+        robot.text("5 Remove offline").requireDisplayed()
         pressRow(5)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("5 Save offline"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("5 Save offline"), timeoutMillis = 10_000)
         assertFalse("the flag should be cleared", article().savedOffline)
         assertTrue(
             "the pinned file should be gone, was ${pinned.single()}",
@@ -320,7 +291,7 @@ class ReaderTextPipelineFlowTest {
 
         openReader()
         openActions()
-        composeRule.onNodeWithText("5 Save offline").assertIsDisplayed()
+        robot.text("5 Save offline").requireDisplayed()
         pressRow(5)
 
         // The user is told how many images failed, and offered a way to try again.
@@ -328,13 +299,10 @@ class ReaderTextPipelineFlowTest {
         // rather than the interpolated "1 images" the literal used to produce.
         // Exercise the number shortcut only after the initial save has finished and
         // the retry action has been composed from the persisted partial state.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Saved offline · 1 image failed"),
-            timeoutMillis = 10_000,
-        )
-        composeRule.waitUntilExactlyOneExists(hasText("5 Save offline"), timeoutMillis = 10_000)
-        composeRule.waitUntilExactlyOneExists(hasText("6 Retry missing images (1)"), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("6 Retry missing images (1)").assertIsDisplayed()
+        robot.await(textMatcher("Saved offline · 1 image failed"), timeoutMillis = 10_000)
+        robot.await(textMatcher("5 Save offline"), timeoutMillis = 10_000)
+        robot.await(textMatcher("6 Retry missing images (1)"), timeoutMillis = 10_000)
+        robot.text("6 Retry missing images (1)").requireDisplayed()
         assertFalse("the article must remain retryable rather than complete", article().savedOffline)
         assertTrue("a failed image must not leave a file behind", pinnedFiles().isEmpty())
 
@@ -342,21 +310,18 @@ class ReaderTextPipelineFlowTest {
         // addressed by number rather than by cursor position, because inserting the row
         // moved the cursor and a positional press could land on the wrong action.
         repeat(2) { server.enqueue(MockResponse().setBody("recovered-bytes")) }
-        composeRule.onNodeWithText("6 Retry missing images (1)").assertIsDisplayed()
+        robot.text("6 Retry missing images (1)").requireDisplayed()
         pressRow(6)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Images saved") or hasText("Saved offline · 1 image missing"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("Images saved") or textMatcher("Saved offline · 1 image missing"), timeoutMillis = 10_000)
         assertTrue(
             "retry must succeed; article=${article()}, files=${pinnedFiles().map { it.name }}, " +
-                "requests=${server.requestCount}, status=${composeRule.onRoot().printToString()}",
-            composeRule.onAllNodesWithText("Images saved").fetchSemanticsNodes().isNotEmpty(),
+                "requests=${server.requestCount}, status=${robot.root().debugDescription()}",
+            robot.texts("Images saved").fetch().isNotEmpty(),
         )
         // The row is gone because there is nothing left to retry: that is the only way the
         // user learns the retry worked.
-        composeRule.onNodeWithText("Retry images", substring = true).assertDoesNotExist()
+        robot.text("Retry images", substring = true).refutePresent()
         assertEquals(
             "the recovered image should be on disk",
             listOf("recovered-bytes"),
@@ -367,7 +332,7 @@ class ReaderTextPipelineFlowTest {
     // ---------------------------------------------------------------- helpers
 
     private fun pinnedRoot(): String =
-        "${composeRule.activity.filesDir}/pinned"
+        "${robot.host.filesDir}/pinned"
 
     private fun pinnedFiles(): List<File> =
         File(pinnedRoot(), ARTICLE_ID).listFiles().orEmpty().filter { it.isFile }
@@ -418,48 +383,36 @@ class ReaderTextPipelineFlowTest {
     private fun openReader(state: String = "Unread") {
         // The filter bar holds focus on arrival, so the first Down enters the list and OK
         // opens the only row.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: $state", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(
-            hasText("State: $state", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("State: $state", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("State: $state", substring = true), timeoutMillis = 5_000)
     }
 
     /** The filter bar holds focus on arrival, so one OK steps Unread -> All. */
     private fun openAllFilter() {
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: Unread", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("State: All", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
     }
 
     /** Runs a numbered action row the way a keypad user does. */
     private fun pressRow(number: Int) {
-        composeRule.runOnUiThread {
-            composeRule.activity.dispatchKey(KeyEvent.KEYCODE_0 + number)
+        robot.runOnUiThread {
+            robot.host.dispatchKey(KeyEvent.KEYCODE_0 + number)
         }
-        composeRule.waitForIdle()
+        robot.idle()
     }
 
     private fun openActions() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
     }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private companion object {

@@ -6,13 +6,6 @@ import android.app.UiModeManager
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.crowleysimon.rss.data.ArticleEntity
@@ -33,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +51,7 @@ class SettingsEffectsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -115,26 +109,26 @@ class SettingsEffectsFlowTest {
         // The platform getter is hidden API; Robolectric's shadow exposes the value the
         // production setter wrote.
         val uiMode = Shadows.shadowOf(
-            composeRule.activity.getSystemService(UiModeManager::class.java),
+            robot.host.getSystemService(UiModeManager::class.java),
         )
         // The first store emission already applied SYSTEM.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO
         }
 
         cycleThemeTo("1 Theme: Light")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_NO
         }
 
         cycleThemeTo("1 Theme: Dark")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_YES
         }
 
         // Dark -> System closes the loop, so the app really follows the stored mode.
         cycleThemeTo("1 Theme: System")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO
         }
     }
@@ -143,11 +137,11 @@ class SettingsEffectsFlowTest {
     fun theNotificationsRowDisablesWhenOnAndGranted() {
         grantNotificationPermission()
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: On").assertIsDisplayed()
+        robot.text("5 Notifications: On").requireDisplayed()
 
         pressRow(5)
 
-        composeRule.waitUntilExactlyOneExists(hasText("5 Notifications: Off"), timeoutMillis = 5_000)
+        robot.await(textMatcher("5 Notifications: Off"), timeoutMillis = 5_000)
         assertFalse(runBlocking { settings.notificationsEnabled.first() })
     }
 
@@ -156,11 +150,11 @@ class SettingsEffectsFlowTest {
         runBlocking { settings.setNotificationsEnabled(false) }
         grantNotificationPermission()
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        robot.text("5 Notifications: Off").requireDisplayed()
 
         pressRow(5)
 
-        composeRule.waitUntilExactlyOneExists(hasText("5 Notifications: On"), timeoutMillis = 5_000)
+        robot.await(textMatcher("5 Notifications: On"), timeoutMillis = 5_000)
         assertTrue(runBlocking { settings.notificationsEnabled.first() })
     }
 
@@ -168,38 +162,38 @@ class SettingsEffectsFlowTest {
     fun theNotificationsRowRequestsThePermissionWhenNeverPrompted() {
         openSettings()
         // Enabled in the store, denied at the platform: the row reads Off.
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        robot.text("5 Notifications: Off").requireDisplayed()
 
         pressRow(5)
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             lastRequestedPermission() == Manifest.permission.POST_NOTIFICATIONS
         }
         // The flag is written by a ViewModel coroutine, so wait for the store, not the
         // scheduler's frame.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             runBlocking { settings.notificationsPrompted.first() }
         }
         // No grant came back, so the row must still read Off rather than lying.
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        robot.text("5 Notifications: Off").requireDisplayed()
     }
 
     @Test
     fun theNotificationsRowOpensSystemSettingsWhenPromptedAndStillDenied() {
         runBlocking { settings.setNotificationsPrompted(true) }
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        robot.text("5 Notifications: Off").requireDisplayed()
 
         pressRow(5)
 
-        val shadow = Shadows.shadowOf(composeRule.activity)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        val shadow = Shadows.shadowOf(robot.host)
+        robot.waitUntil(timeoutMillis = 5_000) {
             shadow.peekNextStartedActivity() != null
         }
         val started = shadow.peekNextStartedActivity()!!
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)
         assertEquals(
-            composeRule.activity.packageName,
+            robot.host.packageName,
             started.getStringExtra(Settings.EXTRA_APP_PACKAGE),
         )
         // Opening the system screen is not a toggle: the stored flag must not move.
@@ -225,8 +219,8 @@ class SettingsEffectsFlowTest {
         // Cache is row 8.
         pressRow(8)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Cache cleared"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.await(textMatcher("Cache cleared"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) {
             (imageLoader.diskCache?.size ?: 0L) == 0L
         }
         assertNull(
@@ -243,29 +237,29 @@ class SettingsEffectsFlowTest {
     }
 
     private fun lastRequestedPermission(): String? =
-        Shadows.shadowOf(composeRule.activity).lastRequestedPermission?.requestedPermissions
+        Shadows.shadowOf(robot.host).lastRequestedPermission?.requestedPermissions
             ?.singleOrNull()
 
     private fun cycleThemeTo(label: String) {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText(label), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher(label), timeoutMillis = 5_000)
     }
 
     /** Moves the cursor to Settings row [row] (1-based) and presses OK. */
     private fun pressRow(row: Int) {
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(row - 1) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
         // Settings is row 7 of More.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     private companion object {

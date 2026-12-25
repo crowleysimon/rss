@@ -3,22 +3,6 @@ package com.crowleysimon.rss
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -30,6 +14,7 @@ import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +38,7 @@ class FeedDetailEditingFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -109,22 +94,22 @@ class FeedDetailEditingFlowTest {
     @Test
     fun leftAndRightOnTheFolderRowCycleThroughNoneAndFoldersAndPersist() {
         openFeedDetail()
-        composeRule.onNodeWithText("1 Folder: News").assertIsDisplayed()
+        robot.text("1 Folder: News").requireDisplayed()
 
         // Right steps News -> Tech.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: Tech"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == techId }
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.await(textMatcher("1 Folder: Tech"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedFolderId() == techId }
 
         // Left steps back.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == newsId }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.await(textMatcher("1 Folder: News"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedFolderId() == newsId }
 
         // Left again from the first folder wraps past the front to None.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: None"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == null }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.await(textMatcher("1 Folder: None"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedFolderId() == null }
     }
 
     @Test
@@ -132,17 +117,17 @@ class FeedDetailEditingFlowTest {
         openFeedDetail()
 
         // Name is row 2; OK starts the inline editor with the current title loaded.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        awaitFocused(editableMatcher())
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText(RENAMED)
 
         // OK commits the editor.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
-        composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("2 Name: $RENAMED"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
+        robot.text(RENAMED).requireDisplayed()
     }
 
     @Test
@@ -150,50 +135,50 @@ class FeedDetailEditingFlowTest {
         openFeedDetail()
 
         // Name is row 2. Before the editor opens, the normal list omits obvious hints.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.tag("hint-bar").refutePresent()
 
         // OK starts the inline editor with the field focused and the IME up.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        awaitFocused(editableMatcher())
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText(RENAMED)
 
         // While the buttonless inline draft is open, OK · Save is shown.
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
-        composeRule.onAllNodesWithText("Save").assertCountEquals(1)
+        robot.text("Close").refutePresent()
+        robot.texts("Save").requireCount(1)
 
         // Down releases the field: the IME drops and the keypad reaches the list
         // again, instead of the direction being consumed as a no-op.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitNoFocus(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        awaitNoFocus(editableMatcher())
+        robot.select(editableMatcher()).requireUnfocused()
 
         // OK on the still-selected Name row commits through the row's own handler.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
-        composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("2 Name: $RENAMED"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
+        robot.text(RENAMED).requireDisplayed()
+        robot.tag("hint-bar").refutePresent()
     }
 
     @Test
     fun backWhileRenamingCancelsTheDraftAndClosesTheEditor() {
         openFeedDetail()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        awaitFocused(editableMatcher())
+        robot.select(editableMatcher()).clear()
+        robot.select(editableMatcher()).enterText(RENAMED)
 
         // Back is the editor's own handler while renaming: it cancels the draft and
         // stays on the screen rather than overwriting the feed title or popping.
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $FEED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == FEED }
-        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        robot.await(textMatcher("2 Name: $FEED"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { storedTitle() == FEED }
+        robot.select(editableMatcher()).refutePresent()
     }
 
     @Test
@@ -201,47 +186,44 @@ class FeedDetailEditingFlowTest {
         openFeedDetail()
 
         // Mark all read is row 4.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("All articles marked read"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntil(timeoutMillis = 5_000) { articleIsRead() }
+        robot.await(textMatcher("All articles marked read"), timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) { articleIsRead() }
     }
 
     // --- helpers -------------------------------------------------------------------
 
-    private val focusedNodes = SemanticsMatcher("focused nodes") {
+    private val focusedNodes = matcher("focused nodes") {
         it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
         }
     }
 
-    private fun awaitNoFocus(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isEmpty()
+    private fun awaitNoFocus(inside: RobotSelector) {
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(focusedNodes.and(inside)).fetch().isEmpty()
         }
     }
 
     /** More -> Feeds -> the seeded feed's detail screen, with the list focused. */
     private fun openFeedDetail() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("1 Add feed")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED", substring = true), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText(FEED, substring = true)))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("Refresh now", substring = true)))
+        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        awaitFocused(containing(textMatcher("1 Add feed")))
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 $FEED", substring = true), timeoutMillis = 5_000)
+        awaitFocused(containing(textMatcher(FEED, substring = true)))
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("1 Folder: News"), timeoutMillis = 5_000)
+        awaitFocused(containing(textMatcher("Refresh now", substring = true)))
     }
 
     private fun storedTitle(): String? = runBlocking { repository.getFeed(feedId)?.title }

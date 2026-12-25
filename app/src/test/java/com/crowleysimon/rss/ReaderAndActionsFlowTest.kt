@@ -3,17 +3,6 @@ package com.crowleysimon.rss
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import android.app.Application
 import com.crowleysimon.rss.data.ArticleEntity
@@ -30,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +42,7 @@ class ReaderAndActionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -96,8 +86,8 @@ class ReaderAndActionsFlowTest {
      * query to see the enabled state instead of racing the coroutine that sets it.
      */
     private fun awaitEnabledHint(label: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(textMatcher(label) and enabledMatcher()).fetch().isNotEmpty()
         }
     }
 
@@ -116,23 +106,23 @@ class ReaderAndActionsFlowTest {
         // is one Right away, and nothing older exists, so the left hint is disabled
         // rather than absent. Enabledness is the assertion, not presence.
         awaitEnabledHint("Next")
-        composeRule.onNodeWithText("Next").assertIsEnabled()
-        composeRule.onNodeWithText("Previous").assertIsNotEnabled()
+        robot.text("Next").requireEnabled()
+        robot.text("Previous").requireDisabled()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Reader article one").assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionRight) }
+        robot.await(textMatcher("Reader article one"), timeoutMillis = 5_000)
+        robot.text("Reader article one").requireDisplayed()
 
         // Now the older article is one Left away and the newer one is already behind, so
         // the hint set is the mirror image. That makes the assertions above a claim about
         // the ordering rather than about one fixed screen.
         awaitEnabledHint("Previous")
-        composeRule.onNodeWithText("Previous").assertIsEnabled()
-        composeRule.onNodeWithText("Next").assertIsNotEnabled()
+        robot.text("Previous").requireEnabled()
+        robot.text("Next").requireDisabled()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article two"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Reader article two").assertIsDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
+        robot.await(textMatcher("Reader article two"), timeoutMillis = 5_000)
+        robot.text("Reader article two").requireDisplayed()
 
         // Both articles were visited, so both are now read in Room.
         assertTrue(article(ARTICLE_ONE)!!.read)
@@ -141,9 +131,9 @@ class ReaderAndActionsFlowTest {
 
     @Test
     fun openingAnArticleMarksItReadInRoomAndDropsItFromTheUnreadTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Reader article one"), timeoutMillis = 5_000)
         // Both articles start unread, so the subtitle counts two.
-        composeRule.onNodeWithText("2 unread", substring = true).assertIsDisplayed()
+        robot.text("2 unread", substring = true).requireDisplayed()
 
         openArticle("Reader article one")
 
@@ -152,9 +142,9 @@ class ReaderAndActionsFlowTest {
 
         // Back to the timeline: the default Unread filter now shows only the one left.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Reader article one").assertDoesNotExist()
-        composeRule.onNodeWithText("Reader article two").assertIsDisplayed()
+        robot.await(textMatcher("1 unread", substring = true), timeoutMillis = 5_000)
+        robot.text("Reader article one").refutePresent()
+        robot.text("Reader article two").requireDisplayed()
     }
 
     @Test
@@ -163,77 +153,77 @@ class ReaderAndActionsFlowTest {
         assertTrue(article(ARTICLE_ONE)!!.read)
 
         openActions()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("4 Mark unread").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("4 Mark unread").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // Mark unread pops back to the reader it came from; one more Back reaches the
         // timeline, where the default Unread filter is showing again.
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Star").assertDoesNotExist()
+        robot.await(textMatcher("Reader article one"), timeoutMillis = 5_000)
+        robot.text("1 Star").refutePresent()
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("2 unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("2 unread", substring = true), timeoutMillis = 5_000)
         assertFalse(article(ARTICLE_ONE)!!.read)
-        composeRule.onNodeWithText("Reader article one").assertIsDisplayed()
+        robot.text("Reader article one").requireDisplayed()
     }
 
     @Test
     fun theStarToggleRowFlipsThePersistedFlagAndTheReaderHeaderGlyph() {
         openArticle("Reader article one")
-        composeRule.onNodeWithTag("starred-badge").assertDoesNotExist()
+        robot.tag("starred-badge").refutePresent()
 
         openActions()
-        composeRule.onNodeWithText("1 Star").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.text("1 Star").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Unstar"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Unstar"), timeoutMillis = 5_000)
         assertTrue(article(ARTICLE_ONE)!!.starred)
 
         // Back into the reader, the header now carries the starred badge icon.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("starred-badge").assertIsDisplayed()
+        robot.await(textMatcher("Reader article one"), timeoutMillis = 5_000)
+        robot.tag("starred-badge").requireDisplayed()
     }
 
     @Test
     fun saveOfflinePersistsTheFlagAndAddsTheRowToTheActionsList() {
         openArticle("Reader article one")
         openActions()
-        repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("5 Save offline").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("5 Save offline").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("5 Remove offline"), timeoutMillis = 5_000)
+        robot.await(textMatcher("5 Remove offline"), timeoutMillis = 5_000)
         assertTrue(article(ARTICLE_ONE)!!.savedOffline)
 
         // The saved-offline filter on the timeline is the user-visible consequence.
         // Actions pop to the reader, and the reader to the timeline.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
+        robot.await(textMatcher("Reader article one"), timeoutMillis = 5_000)
         goBack()
         // The timeline restores list focus on return; move it back to the State field
         // so the filter can be cycled.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        robot.root().keyEvents { pressKey(Key.DirectionLeft) }
         openSavedOfflineFilter()
         // The filter label updates before Room's saved-filter query emits, and
         // article two is still on screen until that query lands. Wait for the
         // filtered list rather than racing the database.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText("Reader article one")).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodes(hasText("Reader article two")).fetchSemanticsNodes().isEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.all(textMatcher("Reader article one")).fetch().isNotEmpty() &&
+                robot.all(textMatcher("Reader article two")).fetch().isEmpty()
         }
-        composeRule.onNodeWithText("Reader article one").assertIsDisplayed()
-        composeRule.onNodeWithText("Reader article two").assertDoesNotExist()
+        robot.text("Reader article one").requireDisplayed()
+        robot.text("Reader article two").refutePresent()
     }
 
     @Test
     fun openInBrowserStartsAViewIntentForTheArticlesOwnLink() {
         openArticle("Reader article one")
         openActions()
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("3 Open in browser").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("3 Open in browser").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         val started = nextStartedActivity()
         assertEquals(Intent.ACTION_VIEW, started.action)
@@ -244,9 +234,9 @@ class ReaderAndActionsFlowTest {
     fun shareStartsAChooserCarryingTheArticleLink() {
         openArticle("Reader article one")
         openActions()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("2 Share").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.text("2 Share").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         // createChooser wraps the SEND intent, so the payload sits one level in.
         val chooser = nextStartedActivity()
@@ -273,18 +263,18 @@ class ReaderAndActionsFlowTest {
         openActions()
 
         // star 1, share 2, browser 3, mark unread 4, offline 5, links 6.
-        repeat(5) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("6 Links (2)").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("The docs"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("The changelog").assertIsDisplayed()
+        repeat(5) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("6 Links (2)").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("The docs"), timeoutMillis = 5_000)
+        robot.text("The changelog").requireDisplayed()
 
         // The header subtitle is "Links" plus a plural, rendered with the two leading
         // spaces ScreenHeader puts before every subtitle.
-        composeRule.onNodeWithText("2 found", substring = true).assertIsDisplayed()
+        robot.text("2 found", substring = true).requireDisplayed()
 
         // The first row is focused, so OK opens the first link, not the second.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         val started = nextStartedActivity()
         assertEquals(Intent.ACTION_VIEW, started.action)
         assertEquals("https://reader.example/docs", started.data.toString())
@@ -303,14 +293,14 @@ class ReaderAndActionsFlowTest {
 
         // With no link, Share and Open in browser are disabled, so their rows render in
         // the dimmed colour but are still rows; the enabled-ness is what OK acts on.
-        composeRule.onNodeWithText("2 Share").assertIsDisplayed()
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        robot.text("2 Share").requireDisplayed()
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.idle()
 
         // Nothing was started, and the screen did not move.
         assertEquals(0, startedActivityCount())
-        composeRule.onNodeWithText("1 Star").assertIsDisplayed()
+        robot.text("1 Star").requireDisplayed()
 
         // The control: the same key on the ENABLED row of an article that does have a link
         // DOES start the activity, so the zero above is about the disabled row and not
@@ -320,9 +310,9 @@ class ReaderAndActionsFlowTest {
         goBack()
         openArticle("Reader article one")
         openActions()
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("3 Open in browser").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("3 Open in browser").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
         val started = nextStartedActivity()
         assertEquals(Intent.ACTION_VIEW, started.action)
@@ -332,7 +322,7 @@ class ReaderAndActionsFlowTest {
     // --- helpers -------------------------------------------------------------------
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun openArticle(title: String) = openTimelineRow(title, downs = 1, state = "Unread")
@@ -345,9 +335,9 @@ class ReaderAndActionsFlowTest {
      * focus on arrival, so OK is the whole interaction.
      */
     private fun openAllFilter() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
     }
 
     /**
@@ -356,20 +346,20 @@ class ReaderAndActionsFlowTest {
      * is, so its absence is the screen change.
      */
     private fun openTimelineRow(title: String, downs: Int, state: String) {
-        val filterBar = hasText("State: $state", substring = true)
-        composeRule.waitUntilExactlyOneExists(filterBar, timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        val filterBar = textMatcher("State: $state", substring = true)
+        robot.await(filterBar, timeoutMillis = 5_000)
+        robot.await(textMatcher(title), timeoutMillis = 5_000)
         // The timeline autofocuses the filter bar; the first Down enters the list.
-        repeat(downs) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(filterBar, timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        repeat(downs) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(filterBar, timeoutMillis = 5_000)
+        robot.await(textMatcher(title), timeoutMillis = 5_000)
     }
 
     private fun openActions() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.awaitNone(textMatcher("Previous"), timeoutMillis = 5_000)
+        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
     }
 
     /**
@@ -380,11 +370,8 @@ class ReaderAndActionsFlowTest {
      */
     private fun openSavedOfflineFilter() {
         listOf("State: All", "State: Starred", "State: Saved Offline").forEach { expected ->
-            composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-            composeRule.waitUntilExactlyOneExists(
-                hasText(expected, substring = true),
-                timeoutMillis = 5_000,
-            )
+            robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+            robot.await(textMatcher(expected, substring = true), timeoutMillis = 5_000)
         }
     }
 
@@ -393,7 +380,7 @@ class ReaderAndActionsFlowTest {
     private fun nextStartedActivity(): Intent {
         val shadow = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
         var started: Intent? = null
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             (shadow.nextStartedActivity?.also { started = it }) != null
         }
         return started!!

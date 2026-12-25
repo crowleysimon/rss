@@ -2,15 +2,6 @@ package com.crowleysimon.rss
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleFilter
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -41,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,7 +65,7 @@ class MockFeedRefreshFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = activityRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -135,22 +127,22 @@ class MockFeedRefreshFlowTest {
         awaitTimeline()
 
         // Call is the timeline's "Refresh now" key (family: the * call * row shortcut).
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("2 new · 0 failed"), timeoutMillis = 10_000)
 
         // Real parsed titles, newest first. The feed name rides on every row, so match
         // the article titles exactly and check the feed label through the row they share.
         // Room may deliver the summary before the article-flow invalidation is composed.
-        composeRule.waitUntilExactlyOneExists(hasText("Served article one"), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Served article one").assertIsDisplayed()
-        composeRule.onNodeWithText("Served article two").assertIsDisplayed()
+        robot.await(textMatcher("Served article one"), timeoutMillis = 10_000)
+        robot.text("Served article one").requireDisplayed()
+        robot.text("Served article two").requireDisplayed()
         assertEquals(
             "one feed label per article row",
             2,
-            composeRule.onAllNodesWithText("Served Feed").fetchSemanticsNodes().size,
+            robot.texts("Served Feed").fetch().size,
         )
         // "3h" comes from the injected clock minus the served pubDate, so it is stable.
-        composeRule.onNodeWithText("3h").assertIsDisplayed()
+        robot.text("3h").requireDisplayed()
 
         // The same facts read back out of Room, not inferred from the screen.
         val stored = runBlocking {
@@ -219,12 +211,12 @@ class MockFeedRefreshFlowTest {
         )
         awaitTimeline()
 
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
         // The body is delayed, so the refresh really is in flight for this second Call.
-        composeRule.waitUntilExactlyOneExists(hasText("Refreshing…"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("Refreshing…"), timeoutMillis = 5_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
+        robot.await(textMatcher("1 new · 0 failed"), timeoutMillis = 10_000)
         // A second refresh, if the guard were missing, would be queued behind the first
         // at the instant the summary lands; the bounded settle below lets any second
         // fetch land before the count is read (negative assertion, guidelines §13).
@@ -246,8 +238,8 @@ class MockFeedRefreshFlowTest {
             etag = "\"v7\"",
         )
         awaitTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("1 new · 0 failed"), timeoutMillis = 10_000)
 
         // The first fetch replayed the seeded "v0"; drop it so the request read below is
         // unambiguously the second, conditional one.
@@ -255,8 +247,8 @@ class MockFeedRefreshFlowTest {
 
         // 304 is the server saying "you already have this".
         network.enqueueNotModified()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("0 new · 0 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("0 new · 0 failed"), timeoutMillis = 10_000)
 
         // The conditional header really went out, which is the point of storing the ETag.
         val conditional = network.takeConditionalRequest()
@@ -274,12 +266,12 @@ class MockFeedRefreshFlowTest {
         network.enqueueStatus(503)
         awaitTimeline()
 
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("0 new · 1 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("0 new · 1 failed"), timeoutMillis = 10_000)
         // The summary and the failing-feeds flow settle independently, so wait for
         // the banner before asserting it is on screen.
-        composeRule.waitUntilExactlyOneExists(hasText("1 feed failing"), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("1 feed failing").assertIsDisplayed()
+        robot.await(textMatcher("1 feed failing"), timeoutMillis = 10_000)
+        robot.text("1 feed failing").requireDisplayed()
 
         val feed = runBlocking { repository.activeFeeds().single() }
         assertEquals("error", feed.lastResult)
@@ -287,8 +279,8 @@ class MockFeedRefreshFlowTest {
 
         // And the Feeds screen shows the same error text against that feed.
         openFeeds()
-        composeRule.waitUntilExactlyOneExists(hasText("HTTP 503"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("HTTP 503").assertIsDisplayed()
+        robot.await(textMatcher("HTTP 503"), timeoutMillis = 5_000)
+        robot.text("HTTP 503").requireDisplayed()
     }
 
     @Test
@@ -301,8 +293,8 @@ class MockFeedRefreshFlowTest {
         )
         awaitTimeline()
 
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("1 new · 0 failed"), timeoutMillis = 10_000)
 
         // The fetch is not gated on notifications; only the notification is.
         assertEquals(1, runBlocking { repository.observeTimeline(ArticleFilter.ALL, null, null).first().size })
@@ -322,11 +314,11 @@ class MockFeedRefreshFlowTest {
         openFeedDetail()
 
         // FeedDetail's third row is "3 Refresh now".
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onNodeWithText("3 Refresh now").assertIsDisplayed()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        robot.text("3 Refresh now").requireDisplayed()
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
+        robot.await(textMatcher("2 new · 0 failed"), timeoutMillis = 10_000)
         assertEquals(
             listOf("Served article two", "Served article one"),
             runBlocking {
@@ -350,15 +342,15 @@ class MockFeedRefreshFlowTest {
 
         // Type the served URL and OK discovers the real feed through the real
         // fetcher+parser, then opens the preview with the parsed metadata.
-        composeRule.onNode(androidx.compose.ui.test.hasSetTextAction())
-            .performTextInput(network.feedUrl())
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Served Feed"), timeoutMillis = 10_000)
+        robot.select(editableMatcher())
+            .enterText(network.feedUrl())
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Served Feed"), timeoutMillis = 10_000)
         // The description came out of the served document, not a stub.
-        composeRule.onNodeWithText("A served feed").assertIsDisplayed()
+        robot.text("A served feed").requireDisplayed()
 
         // The preview's first action is Subscribe.
-        composeRule.onNodeWithText("Subscribe", substring = true).assertIsDisplayed()
+        robot.text("Subscribe", substring = true).requireDisplayed()
         // Subscribing kicks off a real refreshFeed, so serve the document that fetch asks for.
         network.enqueueFeed(
             title = "Served Feed",
@@ -366,14 +358,11 @@ class MockFeedRefreshFlowTest {
                 servedItem("served-3", "Subscribed article", "https://served.example/3"),
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
         // Subscribe pops back to Add feed, which is where the preview was opened from.
         // The URL is still in the field, so wait for the header rather than the
         // placeholder, which only shows while the field is empty.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Add feed"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("Add feed"), timeoutMillis = 10_000)
 
         // The row is stored from the preview before the subscription's fetch finishes.
         val feed = runBlocking { repository.activeFeeds().single() }
@@ -384,10 +373,7 @@ class MockFeedRefreshFlowTest {
         // The subscription's first fetch lands the served article on the timeline.
         goBack()
         goBack()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Subscribed article"),
-            timeoutMillis = 10_000,
-        )
+        robot.await(textMatcher("Subscribed article"), timeoutMillis = 10_000)
         assertEquals(
             listOf("Subscribed article"),
             runBlocking {
@@ -404,16 +390,16 @@ class MockFeedRefreshFlowTest {
             items = listOf(servedItem("served-1", "Served article one", "https://served.example/1")),
         )
         awaitTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("1 new · 0 failed"), timeoutMillis = 10_000)
 
         // A channel that parses but carries no items is a server-side fault, and silently
         // keeping the feed healthy would hide it. The fetch itself succeeded, so the
         // summary reports it as an update; the failing marker is on the feed row and on
         // the timeline's failing-feeds banner.
         network.enqueueFeed(title = "Served Feed", items = emptyList())
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 feed failing"), timeoutMillis = 10_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        robot.await(textMatcher("1 feed failing"), timeoutMillis = 10_000)
 
         val feed = runBlocking { repository.activeFeeds().single() }
         assertEquals("error", feed.lastResult)
@@ -463,39 +449,36 @@ class MockFeedRefreshFlowTest {
     }
 
     private fun awaitTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
     }
 
     private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private fun openFeeds() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Served Feed", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Served Feed", substring = true), timeoutMillis = 5_000)
     }
 
     private fun openFeedDetail() {
         openFeeds()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Name: Served Feed", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("Name: Served Feed", substring = true), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
         awaitTimeline()
-        composeRule.onRoot().performKeyInput { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        robot.root().keyEvents { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openAddFeed() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
     }
 
     private fun digests(): List<Pair<Int, Int>> = (notifier as FakeArticleNotifier).digests
