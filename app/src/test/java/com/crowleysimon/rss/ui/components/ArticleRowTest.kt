@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -12,7 +16,6 @@ import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.ArticleListItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArticleRowTest {
     @get:Rule
-    val robot = componentRobot()
+    val composeRule = createComposeRule()
 
     @Test
     fun hackerNewsUrlBoilerplateRendersNoSnippet() {
@@ -32,8 +35,8 @@ class ArticleRowTest {
             feedHtml = """<p>Article URL: <a href="https://example.com/story">https://example.com/story</a></p>""",
         )
 
-        robot.text("Article URL", substring = true).refutePresent()
-        robot.text("https://example.com/story", substring = true).refutePresent()
+        composeRule.onNodeWithText("Article URL", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("https://example.com/story", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -58,7 +61,7 @@ class ArticleRowTest {
             feedHtml = "<p>A plain summary about coroutines.</p>",
         )
 
-        robot.text("A plain summary about coroutines.").requirePresent()
+        composeRule.onNodeWithText("A plain summary about coroutines.").assertExists()
     }
 
     @Test
@@ -68,7 +71,7 @@ class ArticleRowTest {
             feedHtml = "<p>Q&amp;A: &lt;Kotlin&gt; &amp; Compose</p>",
         )
 
-        robot.text("Q&A: <Kotlin> & Compose").requirePresent()
+        composeRule.onNodeWithText("Q&A: <Kotlin> & Compose").assertExists()
     }
 
     private fun show(
@@ -76,7 +79,7 @@ class ArticleRowTest {
         title: String,
         feedHtml: String?,
     ) {
-        robot.show {
+        composeRule.setContent {
             MaterialTheme {
                 Box(modifier = Modifier.width(200.dp)) {
                     ArticleRow(
@@ -111,7 +114,7 @@ class ArticleRowTest {
 
     private fun assertEllipsized(text: String) {
         var layout: TextLayoutResult? = null
-        robot.select(textMatcher(text), useUnmergedTree = true).performAction(
+        composeRule.onNode(hasText(text), useUnmergedTree = true).performSemanticsAction(
             SemanticsActions.GetTextLayoutResult,
         ) { action ->
             val results = mutableListOf<TextLayoutResult>()

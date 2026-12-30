@@ -3,12 +3,17 @@ package com.crowleysimon.rss
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -19,7 +24,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +44,7 @@ class ChromeContractFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -90,27 +94,24 @@ class ChromeContractFlowTest {
     @Test
     fun callIsConsumedWhileTheSearchFieldHasFocusSoTheDialerCannotOpen() {
         openSearch()
-        awaitFocused(editableMatcher())
-        robot.select(editableMatcher()).enterText("Chrome")
+        app.search.awaitFieldFocused()
+        app.search.typeQuery("Chrome")
 
-        // The field still gates the app's shortcut actions, but Call itself must be
-        // swallowed so the platform dialer cannot open over the draft.
         assertTrue(
             "Call must be consumed while the Search field has focus",
             keyConsumed(KeyEvent.KEYCODE_CALL),
         )
-        val shadow = Shadows.shadowOf(robot.host)
+        val shadow = Shadows.shadowOf(app.activity)
         assertFalse(
             "Call must not start the platform dialer while the Search field has focus",
             shadow.peekNextStartedActivity() != null,
         )
-        robot.select(editableMatcher()).requireText("Chrome")
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals("Chrome")
 
-        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(ARTICLE_TITLE)))
+        app.composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.search.enterResultsList()
+        app.search.awaitResultsFocused(ARTICLE_TITLE)
 
-        // The list owns focus now: Call is still consumed by the activity.
         assertTrue(
             "Call must be consumed once the results own focus",
             keyConsumed(KeyEvent.KEYCODE_CALL),
@@ -120,19 +121,15 @@ class ChromeContractFlowTest {
     @Test
     fun callOnAddFeedLaunchesTheOpmlDocumentPicker() {
         openAddFeed()
-        awaitFocused(editableMatcher())
+        app.addFeed.awaitFieldFocused()
 
-        // Call is not an IME editor action, so the screen keeps it live and routes it
-        // to the picker instead of letting the platform dial out.
         assertTrue(
             "Call must be consumed while Add feed's URL field has focus",
             keyConsumed(KeyEvent.KEYCODE_CALL),
         )
 
-        val shadow = Shadows.shadowOf(robot.host)
-        robot.waitUntil(timeoutMillis = 5_000) {
-            shadow.peekNextStartedActivityForResult() != null
-        }
+        val shadow = Shadows.shadowOf(app.activity)
+        app.await { shadow.peekNextStartedActivityForResult() != null }
         val intent = shadow.peekNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertTrue(
@@ -145,14 +142,10 @@ class ChromeContractFlowTest {
     fun tappingTheImportOpmlHintLaunchesTheOpmlDocumentPicker() {
         openAddFeed()
 
-        // The tappable Import OPML hint shares the Call key's action; the system
-        // picker itself is device-owned.
-        robot.text("Import OPML").click()
+        app.composeRule.onNodeWithText("Import OPML").performClick()
 
-        val shadow = Shadows.shadowOf(robot.host)
-        robot.waitUntil(timeoutMillis = 5_000) {
-            shadow.peekNextStartedActivityForResult() != null
-        }
+        val shadow = Shadows.shadowOf(app.activity)
+        app.await { shadow.peekNextStartedActivityForResult() != null }
         val intent = shadow.peekNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertTrue(
@@ -164,21 +157,21 @@ class ChromeContractFlowTest {
     @Test
     fun starAndPoundOnAddFeedAreNotSwallowedByMainActivityOnKeyDown() {
         openAddFeed()
-        awaitFocused(editableMatcher())
+        app.addFeed.awaitFieldFocused()
 
         var starConsumed = true
         var poundConsumed = true
-        robot.runOnUiThread {
-            starConsumed = robot.host.onKeyDown(
+        app.composeRule.runOnUiThread {
+            starConsumed = app.activity.onKeyDown(
                 KeyEvent.KEYCODE_STAR,
                 KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR, 0),
             )
-            poundConsumed = robot.host.onKeyDown(
+            poundConsumed = app.activity.onKeyDown(
                 KeyEvent.KEYCODE_POUND,
                 KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND, 0),
             )
         }
-        robot.idle()
+        app.waitForIdle()
         assertFalse("Star on AddFeed must pass through MainActivity.onKeyDown to TT9", starConsumed)
         assertFalse("Pound on AddFeed must pass through MainActivity.onKeyDown to TT9", poundConsumed)
     }
@@ -191,81 +184,76 @@ class ChromeContractFlowTest {
         openReader()
         assertHintBarPinned("Previous")
 
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
-        robot.tag("hint-bar").refutePresent()
+        app.reader.openActions()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun listScreensHintBarsStayPinned() {
         openMore()
-        robot.tag("hint-bar").refutePresent()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
-        pressDigit(Key.Two)
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.pressDigit(2)
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
         assertHintBarPinned("Search")
 
-        // Wait for the list to finish its jump off the header; digit 1 activates the
-        // first selectable feed (the digit path is already the established one here).
-        awaitFocused(containing(textMatcher("1 $FEED", substring = true)))
-        pressDigit(Key.One)
-        robot.await(textMatcher("1 Folder:", substring = true), timeoutMillis = 5_000)
-        robot.tag("hint-bar").refutePresent()
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.feeds.awaitFeedFocused("1 $FEED")
+        app.pressDigit(1)
+        app.feeds.awaitDetailShown()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.goBack()
+        app.more.awaitShown()
 
-        pressDigit(Key.Three)
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        handFocusToTheList()
+        app.pressDigit(3)
+        app.feeds.awaitFoldersShown()
+        app.feeds.focusFolderNameField()
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderFieldUnfocused()
         assertHintBarPinned("Delete")
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
 
-        pressDigit(Key.Seven)
-        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.pressDigit(7)
+        app.settings.awaitShown()
         assertHintBarPinned("Adjust")
     }
 
     @Test
     fun entryScreensHintBarsStayPinned() {
         openMore()
-        pressDigit(Key.One)
-        robot.await(textMatcher("Search or URL: ", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher("Search"), timeoutMillis = 5_000)
+        app.pressDigit(1)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Search or URL: ", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Search"), timeoutMillis = 5_000)
         assertHintBarPinned("Search")
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
 
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher("Results"), timeoutMillis = 5_000)
+        app.dispatchKey(KeyEvent.KEYCODE_POUND)
+        app.search.awaitShown()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Results"), timeoutMillis = 5_000)
         assertHintBarPinned("Results")
-        handFocusToTheList()
-        robot.tag("hint-bar").refutePresent()
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        goBack()
+        app.search.focusQueryField()
+        app.search.enterResultsList()
+        app.search.awaitFieldUnfocused()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
+        app.more.awaitShown()
+        app.goBack()
         openTimeline()
 
-        // The filter bar is focused; Right selects the source field and OK opens the picker.
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("All feeds"), timeoutMillis = 5_000)
-        robot.tag("hint-bar").refutePresent()
+        app.timeline.openSourcePicker()
+        app.composeRule.waitUntilExactlyOneExists(hasText("All feeds"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
-
-    // --- helpers -------------------------------------------------------------------
 
     /**
      * Guidelines §1: the bar's bottom sits within a bar's padding of the root's bottom.
-     * `boundsInRoot` is in pixels; 32 px is one bar padding plus text descent at the
-     * default test density.
      */
     private fun assertHintBarPinned(bottomHintLabel: String) {
-        val rootBottom = robot.root().fetch().boundsInRoot.bottom
-        val hintBottom = robot.text(bottomHintLabel).fetch().boundsInRoot.bottom
+        val rootBottom = app.composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        val hintBottom = app.composeRule.onNodeWithText(bottomHintLabel).fetchSemanticsNode().boundsInRoot.bottom
         val gap = rootBottom - hintBottom
         assertTrue(
             "'$bottomHintLabel' must be pinned to the screen bottom (gap was $gap, root $rootBottom)",
@@ -273,69 +261,37 @@ class ChromeContractFlowTest {
         )
     }
 
-    private val focusedNodes = matcher("focused nodes") {
-        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
-        }
-    }
-
-    /** The field opens holding the IME; Down drops it and hands the bar back to the actions. */
-    private fun handFocusToTheList() {
-        robot.select(editableMatcher()).performAction(SemanticsActions.RequestFocus)
-        awaitFocused(editableMatcher())
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(editableMatcher())).fetch().isEmpty()
-        }
-    }
-
     private fun keyConsumed(keyCode: Int): Boolean {
-        var consumed = false
-        robot.runOnUiThread { consumed = robot.host.dispatchKey(keyCode) }
-        robot.idle()
+        val consumed = app.dispatchKey(keyCode)
+        app.waitForIdle()
         return consumed
     }
 
-    private fun pressDigit(key: Key) {
-        robot.root().keyEvents { pressKey(key) }
-    }
-
-    private fun goBack() {
-        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-    }
-
     private fun openTimeline() {
-        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
     }
 
     private fun openReader() {
         openTimeline()
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        app.timeline.openFirstArticle()
+        app.reader.awaitShown()
     }
 
     private fun openMore() {
         openTimeline()
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.openMore()
     }
 
     private fun openAddFeed() {
         openMore()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
+        app.more.openAddFeed()
     }
 
     private fun openSearch() {
         openMore()
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
+        app.dispatchKey(KeyEvent.KEYCODE_POUND)
+        app.search.awaitShown()
     }
 
     private companion object {

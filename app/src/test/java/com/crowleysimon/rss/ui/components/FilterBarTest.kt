@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import org.junit.Assert.assertTrue
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,11 +22,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 class FilterBarTest {
     @get:Rule
-    val robot = componentRobot()
+    val composeRule = createComposeRule()
 
     private fun show(width: Dp, state: String = "Unread", source: String = "All feeds") {
         val focusRequester = FocusRequester()
-        robot.show {
+        composeRule.setContent {
             MaterialTheme {
                 Box(modifier = Modifier.width(width)) {
                     FilterBar(
@@ -44,19 +47,19 @@ class FilterBarTest {
     fun `below 220dp the chips drop the State and Source prefixes`() {
         show(200.dp)
 
-        robot.text("Unread").requireDisplayed()
-        robot.text("All feeds").requireDisplayed()
-        robot.text("State: Unread").refutePresent()
-        robot.text("Source: All feeds").refutePresent()
+        composeRule.onNodeWithText("Unread").assertIsDisplayed()
+        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        composeRule.onNodeWithText("State: Unread").assertDoesNotExist()
+        composeRule.onNodeWithText("Source: All feeds").assertDoesNotExist()
     }
 
     @Test
     fun `at 360dp the chips keep the prefixed labels`() {
         show(360.dp)
 
-        robot.text("State: Unread").requireDisplayed()
-        robot.text("Source: All feeds").requireDisplayed()
-        robot.text("Unread").refutePresent()
+        composeRule.onNodeWithText("State: Unread").assertIsDisplayed()
+        composeRule.onNodeWithText("Source: All feeds").assertIsDisplayed()
+        composeRule.onNodeWithText("Unread").assertDoesNotExist()
     }
 
     @Test
@@ -64,7 +67,7 @@ class FilterBarTest {
     fun `the longest state value stays one bounded line below the threshold`() {
         show(200.dp, state = "Saved Offline")
 
-        val chip = robot.text("Saved Offline").boundsInRoot()
+        val chip = composeRule.onNodeWithText("Saved Offline").getUnclippedBoundsInRoot()
         // Bounds include the chip's 6 dp top/bottom padding, so one label line is
         // ~28 dp and two are ~44 dp: this fails if `maxLines = 1` is lost and the
         // value wraps. Whether a fitted chip ellipsises or clips is not

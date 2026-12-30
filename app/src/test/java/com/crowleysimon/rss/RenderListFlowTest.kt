@@ -1,13 +1,24 @@
 package com.crowleysimon.rss
 
 import android.content.Intent
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.data.ArticleEntity
+import com.crowleysimon.rss.data.ArticleFilter
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -19,7 +30,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,12 +38,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
- * The remaining render/list fidelity and unit-only rows, driven through the real
- * activity: timeline row glyphs (TL-10), the selection clamp when the list shrinks
- * (TL-12), the full source picker order (SP-4), the feeds row badge without a
- * repeated folder sub-label (FD-2), reader scroll movement (RD-5), the
- * mark-all-read refusal (MR-3), the inert extract row without a link (AC-10),
- * and the OPML picker launches (MR-4/MR-5's app-side half).
+ * The remaining render/list fidelity and unit-only rows, driven through the real activity.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +48,7 @@ class RenderListFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -93,69 +98,55 @@ class RenderListFlowTest {
     @Test
     fun timelineRowsRenderTheUnreadAndStarredGlyphs() {
         openTimeline()
-        // Unread -> All -> Starred, asserting each step so the wrong filter fails here.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("State: All", substring = true), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("State: Starred", substring = true), timeoutMillis = 5_000)
+        app.timeline.openAllFilter()
+        app.timeline.cycleStateFilter()
+        app.composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
 
-        // The label changes before the Starred query emits; until the old rows
-        // animate out there are four unread indicators on screen, not one.
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.tags(TAG_UNREAD_DOT, useUnmergedTree = true)
-                .fetch().size == 1
+        app.await {
+            app.composeRule.onAllNodesWithTag(TAG_UNREAD_DOT, useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
         }
 
-        // Only the starred article is listed, and it is unread, so exactly one of each.
-        robot.text(ARTICLE_GLYPH).requireDisplayed()
-        robot.tag(TAG_UNREAD_DOT, useUnmergedTree = true)
-            .requireDisplayed()
-            .requireContentDescription("Unread")
-        robot.tag(TAG_STARRED_BADGE, useUnmergedTree = true)
-            .requireDisplayed()
-            .requireContentDescription("Starred")
+        app.composeRule.onNodeWithText(ARTICLE_GLYPH).assertIsDisplayed()
+        app.composeRule.onNodeWithTag(TAG_UNREAD_DOT, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Unread")
+        app.composeRule.onNodeWithTag(TAG_STARRED_BADGE, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Starred")
     }
 
     @Test
     fun selectionClampsWhenTheListShrinksUnderIt() {
         openTimeline()
-        // Rows: Glyph, Clamp one, Clamp two, Long. Down x4 from the filter bar selects Long.
-        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.text(ARTICLE_LONG).requireDisplayed()
+        app.pressKeys(Key.DirectionDown, 4)
+        app.composeRule.onNodeWithText(ARTICLE_LONG).assertIsDisplayed()
 
-        // Marking the selected article read removes its row from the Unread filter, so the
-        // selection (index 3) is now past the end of a 3-row list and must clamp to
-        // Clamp two. Without the clamp the ring vanishes and OK does nothing.
         runBlocking { repository.setRead("render-long", true) }
-        robot.awaitNone(textMatcher(ARTICLE_LONG), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher(ARTICLE_CLAMP_TWO)))
+        app.composeRule.waitUntilDoesNotExist(hasText(ARTICLE_LONG), timeoutMillis = 5_000)
+        awaitFocused(hasAnyDescendant(hasText(ARTICLE_CLAMP_TWO)))
 
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
-        robot.text(ARTICLE_CLAMP_TWO).requireDisplayed()
+        app.pressKey(Key.DirectionCenter)
+        app.reader.awaitShown()
+        app.composeRule.onNodeWithText(ARTICLE_CLAMP_TWO).assertIsDisplayed()
     }
 
     @Test
     fun theSourcePickerListsAllFeedsThenFoldersThenFeeds() {
         openTimeline()
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("All feeds"), timeoutMillis = 5_000)
-        robot.awaitNone(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
+        app.timeline.openSourcePicker()
+        app.composeRule.waitUntilExactlyOneExists(hasText("All feeds"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
 
-        // Options arrive in two emissions: "All feeds" is in the remembered list from the
-        // start, while the folder and feed rows appear when their flows emit. Wait for
-        // each label's merged row before measuring any bounds.
         val order = listOf("All feeds", FOLDER_NEWS, FOLDER_ALPHA, FEED_BETA, FEED_ZEBRA)
         order.forEach { label ->
-            robot.waitUntil(timeoutMillis = 5_000) {
-                runCatching { robot.text(label).fetch() }.isSuccess
+            app.await {
+                runCatching { app.composeRule.onNodeWithText(label).fetchSemanticsNode() }.isSuccess
             }
         }
 
-        // Folders keep their stored order (News, Alpha); feeds follow by title (Beta, Zebra).
         val tops = order.map { label ->
-            label to robot.text(label).boundsInRoot().top.value
+            label to app.composeRule.onNodeWithText(label).getUnclippedBoundsInRoot().top.value
         }
         tops.zipWithNext { (above, aboveTop), (below, belowTop) ->
             assertTrue(
@@ -169,76 +160,66 @@ class RenderListFlowTest {
     fun feedsRowsShowTheUnreadBadgeWithoutRepeatingTheFolder() {
         openFeeds()
 
-        // The clickable row is one merged node: its title and unread badge read
-        // back from the same node. The folder is already the section header, so
-        // the row must not repeat it.
-        robot.text("1 $FEED_ZEBRA")
-            .requireSubstring("4")
-            .requireSelector(!textMatcher(FOLDER_NEWS, ignoreCase = true))
+        app.composeRule.onNodeWithText("1 $FEED_ZEBRA")
+            .assertTextContains("4")
+            .assert(!hasText(FOLDER_NEWS, ignoreCase = true))
     }
 
     @Test
     fun theReaderBodyScrollsWithDownOnTheRealArticle() {
         openLongArticle()
-        robot.await(textMatcher(PARAGRAPH_ONE, substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText(PARAGRAPH_ONE, substring = true), timeoutMillis = 5_000)
 
-        val before = robot.text(PARAGRAPH_ONE, substring = true)
-            .boundsInRoot().top.value
+        val before = app.composeRule.onNodeWithText(PARAGRAPH_ONE, substring = true)
+            .getUnclippedBoundsInRoot().top.value
 
-        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        app.pressKeys(Key.DirectionDown, 3)
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.text(PARAGRAPH_ONE, substring = true)
-                .boundsInRoot().top.value < before
+        app.await {
+            app.composeRule.onNodeWithText(PARAGRAPH_ONE, substring = true)
+                .getUnclippedBoundsInRoot().top.value < before
         }
     }
 
     @Test
     fun markAllReadWithNothingUnreadRefusesAndOffersNoUndo() {
-        // Reach More while the timeline still has its articles, then read them all: the
-        // refusal is about the store's unread set, not about the timeline's rows.
         openMore()
         runBlocking {
-            repository.observeTimeline(com.crowleysimon.rss.data.ArticleFilter.ALL, null, null).first()
+            repository.observeTimeline(ArticleFilter.ALL, null, null).first()
                 .forEach { repository.setRead(it.article.id, true) }
         }
 
-        // Mark all read is row 4 of More.
-        robot.root().keyEvents { pressKey(Key.Four) }
+        app.pressDigit(4)
 
-        robot.await(textMatcher("No unread articles"), timeoutMillis = 5_000)
-        robot.text("Undo mark all read").refutePresent()
+        app.composeRule.waitUntilExactlyOneExists(hasText("No unread articles"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Undo mark all read").assertDoesNotExist()
     }
 
     @Test
     fun extractWithoutALinkIsInert() {
         openLongArticle()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
+        app.reader.openActions()
 
-        // Extract full text is row 7.
-        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.text("7 Extract full text").requireDisplayed()
+        app.pressKeys(Key.DirectionDown, 6)
+        app.composeRule.onNodeWithText("7 Extract full text").assertIsDisplayed()
 
-        // OK on the disabled row must do nothing: no extraction attempt, no label flip.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.idle()
-        robot.text("Extracting…").refutePresent()
+        app.pressKey(Key.DirectionCenter)
+        app.waitForIdle()
+        app.composeRule.onNodeWithText("Extracting…").assertDoesNotExist()
         assertNull(
             "a link-less article must not be extracted",
             runBlocking { repository.getArticle("render-long")?.extractedText },
         )
-        robot.text("7 Extract full text").requireDisplayed()
+        app.composeRule.onNodeWithText("7 Extract full text").assertIsDisplayed()
     }
 
     @Test
     fun theImportAndExportRowsLaunchTheirDocumentPickers() {
         openMore()
-        val shadow = Shadows.shadowOf(robot.host)
+        val shadow = Shadows.shadowOf(app.activity)
 
-        // Import OPML is row 5.
-        robot.root().keyEvents { pressKey(Key.Five) }
-        robot.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
+        app.pressDigit(5)
+        app.await { shadow.peekNextStartedActivityForResult() != null }
         val import = shadow.getNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, import.action)
         assertTrue(
@@ -246,57 +227,47 @@ class RenderListFlowTest {
             import.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.contains("text/xml") == true,
         )
 
-        // Export OPML is row 6.
-        robot.root().keyEvents { pressKey(Key.Six) }
-        robot.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivityForResult() != null }
+        app.pressDigit(6)
+        app.await { shadow.peekNextStartedActivityForResult() != null }
         val export = shadow.getNextStartedActivityForResult()!!.intent
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, export.action)
         assertEquals("text/xml", export.type)
         assertEquals("subscriptions.opml", export.getStringExtra(Intent.EXTRA_TITLE))
     }
 
-    // --- helpers -------------------------------------------------------------------
-
-    private val focusedNodes = matcher("focused nodes") {
+    private val focusedNodes = SemanticsMatcher("focused nodes") {
         it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
+    private fun awaitFocused(inside: SemanticsMatcher) {
+        app.await {
+            app.composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     private fun openTimeline() {
-        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher(ARTICLE_GLYPH), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle(ARTICLE_GLYPH)
     }
 
     private fun openLongArticle() {
         openTimeline()
-        // Long is the oldest of the four, so it is the fourth row.
-        repeat(4) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        app.timeline.openArticleAt(3)
+        app.reader.awaitShown()
     }
 
     private fun openMore() {
         openTimeline()
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.openMore()
     }
 
     private fun openFeeds() {
         openMore()
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
+        app.more.openFeeds(feedTitle = "1 $FEED_ZEBRA")
     }
 
     private fun longBody(): String = buildString {
         repeat(20) { index ->
-            // Zero-padded so "Paragraph 01" cannot also match 10..19 and make the
-            // substring waits see a dozen nodes.
             append("<p>Paragraph ${"%02d".format(index + 1)} has enough words to fill a line and make the reader scroll.</p>")
         }
     }

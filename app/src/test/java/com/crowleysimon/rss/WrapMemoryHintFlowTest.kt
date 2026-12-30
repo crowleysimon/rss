@@ -1,22 +1,23 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +38,7 @@ class WrapMemoryHintFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -72,12 +73,8 @@ class WrapMemoryHintFlowTest {
                 folderId = null,
             )
             val now = clock.millis()
-            repository.upsertArticle(
-                article("wrap-one", zebra, ARTICLE_ONE, now),
-            )
-            repository.upsertArticle(
-                article("wrap-two", zebra, ARTICLE_TWO, now - 3_600_000L),
-            )
+            repository.upsertArticle(article("wrap-one", zebra, ARTICLE_ONE, now))
+            repository.upsertArticle(article("wrap-two", zebra, ARTICLE_TWO, now - 3_600_000L))
         }
     }
 
@@ -88,17 +85,17 @@ class WrapMemoryHintFlowTest {
         openMore()
 
         // Up from row 1 wraps to the last row (Settings).
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.settings.awaitShown()
 
         // Back on More the cursor is on the last row; Down wraps to the first (Add feed).
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher("1 Add feed")))
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.more.awaitRowFocused("1 Add feed")
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
+        app.addFeed.awaitShown()
     }
 
     @Test
@@ -106,16 +103,16 @@ class WrapMemoryHintFlowTest {
         openFeeds()
         // The leading folder header is not selectable. Wait for Zebra's selected-row
         // semantics as well as list focus before exercising the original two-step wrap.
-        awaitFocused(containing(textMatcher("1 $FEED_ZEBRA", substring = true)))
-        robot.await(textMatcher("1 $FEED_ZEBRA", substring = true) and selectedMatcher())
+        app.feeds.awaitFeedFocused("1 $FEED_ZEBRA")
+        app.feeds.awaitSelectedFeed("1 $FEED_ZEBRA")
 
         // Entries are Zebra (News) then Beta (Unfiled). Down twice wraps back to Zebra.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
 
-        robot.await(textMatcher("1 Folder:", substring = true), timeoutMillis = 5_000)
-        robot.text(FEED_ZEBRA).requireDisplayed()
+        app.feeds.awaitDetailShown()
+        app.composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
     }
 
     @Test
@@ -123,11 +120,11 @@ class WrapMemoryHintFlowTest {
         openFolders()
 
         // Two folders: Down to Alpha, Down wraps back to News.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
 
-        robot.select(editableMatcher()).requireText(FOLDER_NEWS)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NEWS)
     }
 
     // --- CT-6: focus memory --------------------------------------------------------
@@ -136,38 +133,36 @@ class WrapMemoryHintFlowTest {
     fun settingsRestoresTheFocusedRowAcrossARevisit() {
         openSettings()
         // Wi-Fi only is row 4.
-        repeat(3) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
+        app.pressKeys(Key.DirectionDown, 3)
 
         // Settings was the cursor on More; OK re-enters it.
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.pressKey(Key.DirectionCenter)
+        app.settings.awaitShown()
 
         // Pressing OK immediately toggles Wi-Fi only (row 4), proving focus memory survived.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("4 Wi-Fi only: On"), timeoutMillis = 5_000)
-        robot.text("1 Theme: System").requireDisplayed()
+        app.settings.cycleCurrentRowUntil("4 Wi-Fi only: On")
+        app.composeRule.onNodeWithText("1 Theme: System").assertIsDisplayed()
     }
 
     @Test
     fun foldersRestoreTheSelectedFolderAcrossARevisit() {
         openFolders()
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher("2 $FOLDER_ALPHA")))
+        app.pressKey(Key.DirectionDown)
+        app.feeds.awaitFolderListFocused("2 $FOLDER_ALPHA")
 
         // Folders was the cursor on More; OK re-enters it with the cursor on Alpha.
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.pressKey(Key.DirectionCenter)
+        app.feeds.awaitFoldersShown(FOLDER_NEWS)
 
         // Reopening restores the list focus with the row, so OK acts on Alpha without
         // a Down detour through the empty name field.
-        awaitFocused(containing(textMatcher("2 $FOLDER_ALPHA")))
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.select(editableMatcher()).requireText(FOLDER_ALPHA)
+        app.feeds.awaitFolderListFocused("2 $FOLDER_ALPHA")
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_ALPHA)
     }
 
     // --- CT-7: hint taps -----------------------------------------------------------
@@ -176,14 +171,14 @@ class WrapMemoryHintFlowTest {
     fun timelineMoreAndSearchHintTapsRunTheirScreens() {
         openTimeline()
 
-        robot.text("More").click()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        goBack()
+        app.timeline.tapMoreHint()
+        app.more.awaitShown()
+        app.goBack()
         openTimeline()
 
-        robot.text("Search").click()
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
-        goBack()
+        app.timeline.tapSearchHint()
+        app.search.awaitShown()
+        app.goBack()
         openTimeline()
     }
 
@@ -191,56 +186,52 @@ class WrapMemoryHintFlowTest {
     fun theReaderActionsHintTapOpensTheActions() {
         openReader()
 
-        robot.text("Actions").click()
-
-        robot.await(textMatcher("1 Star"), timeoutMillis = 5_000)
+        app.reader.openActionsByTap()
     }
 
     @Test
     fun tappingASettingsRowCyclesTheTheme() {
         openSettings()
 
-        robot.text("1 Theme: System").click()
+        app.settings.tapRow("1 Theme: System")
 
-        robot.await(textMatcher("1 Theme: Light"), timeoutMillis = 5_000)
+        app.settings.awaitRow("1 Theme: Light")
     }
 
     @Test
     fun theFeedsHintTapsOpenTheirScreens() {
         openFeeds()
 
-        robot.text("Folders").click()
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.feeds.openFoldersHint()
+        app.feeds.awaitFoldersShown()
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
 
-        robot.text("Search").click()
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.feeds.openSearchHint()
+        app.search.awaitShown()
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
 
-        robot.text("Add feed").click()
-        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
+        app.feeds.openAddFeedHint()
+        app.addFeed.awaitShown()
     }
 
     @Test
     fun backFromMoreAndSearchReturnsToTheTimeline() {
         openMore()
-        robot.tag("hint-bar").refutePresent()
-        goBack()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
         openTimeline()
 
         // Search is opened from the timeline here, so Back returns to the timeline
         // rather than to More (which is where More's own `#` would stack it).
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
+        app.timeline.openSearch()
         // Tapping the Results hint drops focus out of the query field onto the empty results list.
-        robot.select(editableMatcher()).performAction(SemanticsActions.RequestFocus)
-        awaitFocused(editableMatcher())
-        robot.text("Results").click()
-        awaitNoFieldFocus()
-        robot.tag("hint-bar").refutePresent()
-        goBack()
+        app.search.focusQueryField()
+        app.search.tapResultsHint()
+        app.search.awaitFieldUnfocused()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
         openTimeline()
     }
 
@@ -252,13 +243,14 @@ class WrapMemoryHintFlowTest {
         // so the Feeds screen opens onto its own empty state.
         openMore()
         runBlocking { repository.activeFeeds().forEach { repository.deleteFeed(it.id) } }
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        app.more.openFeeds()
 
-        robot.await(textMatcher("No feeds yet"), timeoutMillis = 5_000)
+        app.composeRule.waitUntil(timeoutMillis = 5_000) {
+            app.composeRule.onAllNodes(hasText("No feeds yet")).fetchSemanticsNodes().size == 1
+        }
         // No auto-navigation: still on Feeds with its own hint bar.
-        robot.text("Add feed").requireDisplayed()
-        robot.text("No feeds yet").requireDisplayed()
+        app.composeRule.onNodeWithText("Add feed").assertIsDisplayed()
+        app.composeRule.onNodeWithText("No feeds yet").assertIsDisplayed()
     }
 
     // --- CT-12: touch parity -------------------------------------------------------
@@ -267,95 +259,53 @@ class WrapMemoryHintFlowTest {
     fun tappingATimelineArticleOpensTheSameReaderTheOkKeyDoes() {
         openTimeline()
 
-        robot.text(ARTICLE_ONE).click()
+        app.timeline.openArticleByTap(ARTICLE_ONE)
 
-        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
-        robot.text(ARTICLE_ONE).requireDisplayed()
+        app.reader.awaitShown()
+        app.composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
     @Test
     fun tappingAFeedRowOpensFeedDetail() {
         openFeeds()
 
-        robot.text("1 $FEED_ZEBRA").click()
+        app.feeds.openFeedByTap("1 $FEED_ZEBRA")
 
-        robot.await(textMatcher("1 Folder:", substring = true), timeoutMillis = 5_000)
-        robot.text(FEED_ZEBRA).requireDisplayed()
+        app.feeds.awaitDetailShown()
+        app.composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
     }
 
     // --- helpers -------------------------------------------------------------------
 
-    private val focusedNodes = matcher("focused nodes") {
-        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
-        }
-    }
-
-    private fun awaitNoFieldFocus() {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(editableMatcher())).fetch().isEmpty()
-        }
-    }
-
-    private fun goBack() {
-        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-    }
-
     private fun openTimeline() {
-        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher(ARTICLE_ONE), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle(ARTICLE_ONE)
     }
 
     private fun openReader() {
         openTimeline()
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Previous"), timeoutMillis = 5_000)
+        app.timeline.openFirstArticle()
+        app.reader.awaitShown()
     }
 
     private fun openMore() {
         openTimeline()
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.openMore()
     }
 
     private fun openFeeds() {
         openMore()
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
+        app.more.openFeeds(sectionHeader = "NEWS", feedTitle = FEED_ZEBRA)
     }
 
     private fun openFolders() {
         openMore()
-        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
-
-        val lists = robot.all(
-            matcher("focusable list") { n ->
-                n.config.contains(SemanticsActions.RequestFocus) &&
-                    !n.config.contains(SemanticsProperties.Text) &&
-                    !n.config.contains(SemanticsActions.OnClick)
-            }.and(containing(textMatcher(FOLDER_NEWS, substring = true))),
-            useUnmergedTree = true,
-        )
-        assertEquals(1, lists.fetch().size)
-        lists[0].performAction(SemanticsActions.RequestFocus)
-        awaitFocused(containing(textMatcher(FOLDER_NEWS, substring = true)))
+        app.more.openFolders(firstFolderName = FOLDER_NEWS, focusList = true)
     }
 
     private fun openSettings() {
         openMore()
-        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.more.openSettings()
     }
 
     private fun article(id: String, feedId: String, title: String, publishedAt: Long) =

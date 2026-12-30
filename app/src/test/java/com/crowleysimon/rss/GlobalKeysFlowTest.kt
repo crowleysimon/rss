@@ -3,13 +3,17 @@ package com.crowleysimon.rss
 import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.assertConsumed
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -19,7 +23,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,11 +34,6 @@ import org.robolectric.annotation.Config
  * The global keys assigned to the Feeds and Folders screens, driven through the real
  * `MainActivity` key path, plus the Activity-level Call swallow while a text field owns
  * the IME.
- *
- * `FeedsScreen` and `FoldersScreen` install a `setKeyOverride` handler, so the app's
- * `AppController` routes Call/`*`/`#` to their own actions before the generic branch.
- * The screens' own tests covered the hints and the row paths; this pins the key
- * handlers themselves — the half a user on the target handset actually has.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +43,7 @@ class GlobalKeysFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -76,53 +74,47 @@ class GlobalKeysFlowTest {
     fun callOnFeedsOpensAddFeed() {
         openFeeds()
 
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call on Feeds")
-        robot.await(textMatcher("URL: ", substring = true), timeoutMillis = 5_000)
+        assertConsumed(app.feeds.openAddFeedByKey(), "Call on Feeds")
+        app.addFeed.awaitShown()
 
-        // A push, not a replace: one Back returns to the Feeds screen.
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
     }
 
     @Test
     fun starOnFeedsOpensFolders() {
         openFeeds()
 
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* on Feeds")
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        robot.text(FOLDER, substring = true).requireDisplayed()
+        assertConsumed(app.feeds.openFoldersByKey(), "* on Feeds")
+        app.feeds.awaitFoldersShown()
+        app.composeRule.onNodeWithText(FOLDER, substring = true).assertIsDisplayed()
 
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
     }
 
     @Test
     fun poundOnFeedsOpensSearch() {
         openFeeds()
 
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_POUND), "# on Feeds")
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
+        assertConsumed(app.feeds.openSearchByKey(), "# on Feeds")
+        app.search.awaitShown()
 
-        goBack()
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
     }
 
     @Test
     fun callOnFoldersCommitsANewFolderWhenTheListOwnsFocus() {
         openFolders()
 
-        val field = robot.select(editableMatcher())
-        field.performAction(SemanticsActions.RequestFocus)
-        awaitFocused(editableMatcher())
-        field.enterText(NEW_FOLDER)
+        app.feeds.focusFolderNameField()
+        app.feeds.enterFolderName(NEW_FOLDER)
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderListFocused(FOLDER)
 
-        // Down hands focus to the list without committing, so the draft stays in the
-        // field — the state Call's commit branch exists for.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(FOLDER, substring = true)))
-
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call on Folders")
-        robot.await(textMatcher("2 $NEW_FOLDER"), timeoutMillis = 5_000)
+        assertConsumed(app.feeds.commitFolderByCall(), "Call on Folders")
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 $NEW_FOLDER"), timeoutMillis = 5_000)
         assertNotNull(
             "Call must have committed the draft name as a new folder",
             runBlocking { repository.getFolderByName(NEW_FOLDER) },
@@ -133,18 +125,13 @@ class GlobalKeysFlowTest {
     fun callOnFoldersCommitsARenameWhenTheListOwnsFocus() {
         openFolders()
 
-        // OK on the selected row loads its name into the field and starts the edit.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        awaitFocused(editableMatcher())
-        robot.select(editableMatcher()).clear()
-        robot.select(editableMatcher()).enterText(RENAMED_FOLDER)
+        app.feeds.startRenameSelectedFolder()
+        app.feeds.enterFolderName(RENAMED_FOLDER, clearFirst = true)
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderListFocused(FOLDER)
 
-        // Down hands focus back to the list with the draft still in the field.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(FOLDER, substring = true)))
-
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call on Folders")
-        robot.await(textMatcher("1 $RENAMED_FOLDER"), timeoutMillis = 5_000)
+        assertConsumed(app.feeds.commitFolderByCall(), "Call on Folders")
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 $RENAMED_FOLDER"), timeoutMillis = 5_000)
         assertNotNull(
             "Call must have committed the draft as a rename",
             runBlocking { repository.getFolderByName(RENAMED_FOLDER) },
@@ -155,19 +142,15 @@ class GlobalKeysFlowTest {
     fun callOnFoldersCommitsADraftAfterDownEscapesTheEmptyNameField() {
         runBlocking { repository.getFolderByName(FOLDER)?.let { repository.deleteFolder(it.id) } }
         openEmptyFolders()
-        focusTheNameField()
-        robot.select(editableMatcher()).enterText(NEW_FOLDER)
-        // Sanity: zero rows is what made the old handoff a no-op.
-        robot.text("1 $NEW_FOLDER").refutePresent()
+        app.feeds.focusFolderNameField()
+        app.feeds.enterFolderName(NEW_FOLDER)
+        app.composeRule.onNodeWithText("1 $NEW_FOLDER").assertDoesNotExist()
 
-        // Down must reach the DpadList Box even though it is empty: the field
-        // consumed the key while the isNotEmpty guard was the only handoff,
-        // which left the IME owning Call as well as Back.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitNoFieldFocus()
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderFieldUnfocused()
 
-        assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call on Folders")
-        robot.await(textMatcher("1 $NEW_FOLDER"), timeoutMillis = 5_000)
+        assertConsumed(app.feeds.commitFolderByCall(), "Call on Folders")
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 $NEW_FOLDER"), timeoutMillis = 5_000)
         assertNotNull(
             "Call must have committed the draft as a new folder",
             runBlocking { repository.getFolderByName(NEW_FOLDER) },
@@ -178,23 +161,22 @@ class GlobalKeysFlowTest {
     fun backClosesFoldersAfterDownEscapesTheEmptyNameField() {
         runBlocking { repository.getFolderByName(FOLDER)?.let { repository.deleteFolder(it.id) } }
         openEmptyFolders()
-        focusTheNameField()
-        robot.select(editableMatcher()).enterText(NEW_FOLDER)
+        app.feeds.focusFolderNameField()
+        app.feeds.enterFolderName(NEW_FOLDER)
 
-        // The Down escape drops the IME, so Back reaches the app and closes Folders.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitNoFieldFocus()
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderFieldUnfocused()
 
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.awaitNone(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.composeRule.waitUntilDoesNotExist(hasText("Name: ", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
     fun callWhileATextFieldHasFocusIsConsumedAndKeepsTheDraft() {
         openFolders()
-        focusTheNameField()
-        robot.select(editableMatcher()).enterText(NEW_FOLDER)
+        app.feeds.focusFolderNameField()
+        app.feeds.enterFolderName(NEW_FOLDER)
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call with the Folders field focused")
         assertEquals(
@@ -202,30 +184,24 @@ class GlobalKeysFlowTest {
             0,
             startedActivityCount(),
         )
-        robot.select(editableMatcher()).requireText(NEW_FOLDER)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(NEW_FOLDER)
         assertNull(
             "Call with the Folders field focused must not commit the draft",
             runBlocking { repository.getFolderByName(NEW_FOLDER) },
         )
 
-        // Down hands the IME back to the list so Back can leave Folders for More.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(FOLDER, substring = true)))
-        goBack()
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.awaitNone(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
+        app.feeds.releaseFolderNameField()
+        app.feeds.awaitFolderListFocused(FOLDER)
+        app.goBack()
+        app.more.awaitShown()
+        app.composeRule.waitUntilDoesNotExist(hasText("Name: ", substring = true), timeoutMillis = 5_000)
 
-        // More -> Feeds -> the seeded feed's detail, then the Name row's inline editor.
-        robot.text("2 Feeds").click()
-        robot.await(textMatcher("1 $FEED", substring = true), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher("1 $FEED", substring = true)))
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("2 Name: $FEED", substring = true), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        awaitFocused(editableMatcher())
-        robot.select(editableMatcher()).clear()
-        robot.select(editableMatcher()).enterText(RENAMED_FEED)
+        app.composeRule.onNodeWithText("2 Feeds").performClick()
+        app.feeds.awaitFeedsShown(feedTitle = "1 $FEED")
+        app.feeds.awaitFeedFocused("1 $FEED")
+        app.feeds.openSelectedFeed(FEED)
+        app.feeds.startRename()
+        app.feeds.replaceRenameDraft(RENAMED_FEED)
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call with the feed rename field focused")
         assertEquals(
@@ -233,7 +209,7 @@ class GlobalKeysFlowTest {
             0,
             startedActivityCount(),
         )
-        robot.select(editableMatcher()).requireText(RENAMED_FEED)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(RENAMED_FEED)
         assertEquals(
             "Call with the feed rename field focused must not commit the draft",
             FEED,
@@ -241,94 +217,36 @@ class GlobalKeysFlowTest {
         )
     }
 
-    // --- helpers -------------------------------------------------------------------
-
-    private val focusedNodes = matcher("focused nodes") {
-        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
-    }
-
-    /** Waits until a node matching [inside] actually owns focus. */
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
-        }
-    }
-
-    /** Feeds is the only screen with the NEWS section header and the feed row. */
     private fun openFeeds() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher("1 Add feed")))
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 $FEED"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
+        app.more.awaitRowFocused("1 Add feed")
+        app.more.openFeeds(sectionHeader = "NEWS", feedTitle = "1 $FEED")
     }
 
-    /** Folders, with the LIST focused so the Call override's hardware gate is open. */
     private fun openFolders() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher("1 Add feed")))
-        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 $FOLDER"), timeoutMillis = 5_000)
-
-        // The field autofocus races the screen transition under Robolectric; hand the
-        // list focus explicitly (the focusable, non-clickable container without text).
-        val lists = robot.all(
-            matcher("focusable list") { n ->
-                n.config.contains(SemanticsActions.RequestFocus) &&
-                    !n.config.contains(SemanticsProperties.Text) &&
-                    !n.config.contains(SemanticsActions.OnClick)
-            }.and(containing(textMatcher(FOLDER, substring = true))),
-            useUnmergedTree = true,
-        )
-        assertEquals(1, lists.fetch().size)
-        lists[0].performAction(SemanticsActions.RequestFocus)
-        awaitFocused(containing(textMatcher(FOLDER, substring = true)))
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
+        app.more.awaitRowFocused("1 Add feed")
+        app.more.openFolders(firstFolderName = "1 $FOLDER", focusList = true)
     }
 
-    /** Folders with no folders at all, the name field holding the IME (the probe state). */
     private fun openEmptyFolders() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(containing(textMatcher("1 Add feed")))
-        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Name: ", substring = true), timeoutMillis = 5_000)
-    }
-
-    /** The arrival autofocus races the screen transition; put focus there explicitly. */
-    private fun focusTheNameField() {
-        robot.select(editableMatcher()).performAction(SemanticsActions.RequestFocus)
-        awaitFocused(editableMatcher())
-    }
-
-    private fun awaitNoFieldFocus() {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(editableMatcher())).fetch().isEmpty()
-        }
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
+        app.more.awaitRowFocused("1 Add feed")
+        app.more.openFolders()
     }
 
     private fun keyConsumed(keyCode: Int): Boolean {
-        var consumed = false
-        robot.runOnUiThread { consumed = robot.host.dispatchKey(keyCode) }
-        robot.idle()
+        val consumed = app.dispatchKey(keyCode)
+        app.waitForIdle()
         return consumed
     }
 
     private fun startedActivityCount(): Int {
         val shadow = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
         return shadow.peekNextStartedActivity()?.let { 1 } ?: 0
-    }
-
-    private fun goBack() {
-        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     private companion object {

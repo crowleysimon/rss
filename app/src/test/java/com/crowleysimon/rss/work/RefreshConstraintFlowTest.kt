@@ -2,6 +2,13 @@ package com.crowleysimon.rss.work
 
 import android.content.Context
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -29,7 +36,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestRule
@@ -85,7 +91,7 @@ class RefreshConstraintFlowTest {
     }
 
     @get:Rule(order = 2)
-    val robot = activityRobot()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -114,9 +120,9 @@ class RefreshConstraintFlowTest {
 
         openSettings()
         // Wi-Fi only is row 4; fresh state is Off.
-        robot.text("4 Wi-Fi only: Off").requireDisplayed()
+        composeRule.onNodeWithText("4 Wi-Fi only: Off").assertIsDisplayed()
         pressRow(4)
-        robot.await(textMatcher("4 Wi-Fi only: On"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("4 Wi-Fi only: On"), timeoutMillis = 5_000)
 
         val constrained = awaitUniqueRefreshWork("the UNMETERED constraint") {
             it.constraints.requiredNetworkType == NetworkType.UNMETERED
@@ -126,8 +132,8 @@ class RefreshConstraintFlowTest {
 
         // Turning it back off returns the real constraint to any connection. The cursor
         // is still on row 4, so this is the same row's OK and not another Down walk.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("4 Wi-Fi only: Off"), timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("4 Wi-Fi only: Off"), timeoutMillis = 5_000)
         val unconstrained = awaitUniqueRefreshWork("the CONNECTED constraint") {
             it.constraints.requiredNetworkType == NetworkType.CONNECTED
         }
@@ -142,18 +148,18 @@ class RefreshConstraintFlowTest {
     // --- helpers -------------------------------------------------------------------
 
     private fun pressRow(row: Int) {
-        repeat(row - 1) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
     }
 
     private fun openSettings() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(android.view.KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        composeRule.runOnUiThread { composeRule.activity.dispatchKey(android.view.KeyEvent.KEYCODE_STAR) }
+        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
         // Settings is row 7 of More.
-        repeat(6) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("1 Theme:", substring = true), timeoutMillis = 5_000)
+        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     private fun awaitUniqueRefreshWork(what: String, condition: (WorkInfo) -> Boolean): WorkInfo {
@@ -165,7 +171,7 @@ class RefreshConstraintFlowTest {
                 .get()
             val info = last.singleOrNull()
             if (info != null && condition(info)) return info
-            robot.idle()
+            composeRule.waitForIdle()
             Thread.sleep(10)
         }
         fail(

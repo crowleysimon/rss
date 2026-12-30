@@ -6,6 +6,15 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -20,7 +29,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +55,7 @@ class FocusAppearanceFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject
     lateinit var repository: RssRepository
@@ -79,15 +87,15 @@ class FocusAppearanceFlowTest {
 
     @Test
     fun theFocusedRowPaintsABorderTheUnfocusedRowDoesNot() {
-        robot.await(textMatcher("State: Unread", substring = true), timeoutMillis = 5_000)
-        robot.await(textMatcher(ARTICLE_ONE), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_ONE), timeoutMillis = 5_000)
 
         // The filter bar owns focus on arrival; Down hands it to the list (row 1).
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(ARTICLE_ONE)))
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        awaitFocused(hasAnyDescendant(hasText(ARTICLE_ONE)))
 
         // A transparent legacy capture would make every comparison below vacuous.
-        val root = robot.root().image().toPixelMap()
+        val root = composeRule.onRoot().captureToImage().toPixelMap()
         assertTrue("the window capture must contain opaque pixels", root.hasOpaquePixel())
 
         val focused = captureRow(ARTICLE_ONE)
@@ -99,8 +107,8 @@ class FocusAppearanceFlowTest {
         )
 
         // Down moves the ring to row 2; row 1 is now unfocused.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(containing(textMatcher(ARTICLE_TWO)))
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        awaitFocused(hasAnyDescendant(hasText(ARTICLE_TWO)))
 
         val unfocused = captureRow(ARTICLE_ONE)
         val unfocusedFill = unfocused[unfocused.width / 2, unfocused.height / 2]
@@ -113,15 +121,15 @@ class FocusAppearanceFlowTest {
     // --- helpers -------------------------------------------------------------------
 
     private fun captureRow(title: String): PixelMap =
-        robot.text(title).image().toPixelMap()
+        composeRule.onNodeWithText(title).captureToImage().toPixelMap()
 
-    private val focusedNodes = matcher("focused nodes") {
+    private val focusedNodes = SemanticsMatcher("focused nodes") {
         it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
+    private fun awaitFocused(inside: SemanticsMatcher) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

@@ -1,6 +1,15 @@
 package com.crowleysimon.rss
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -8,6 +17,7 @@ import com.crowleysimon.rss.reader.ArticleSpeakerFactory
 import com.crowleysimon.rss.reader.SpeechState
 import com.crowleysimon.rss.reader.SpeechUnavailableReason
 import com.crowleysimon.rss.testing.FakeArticleSpeakerFactory
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -16,7 +26,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +40,7 @@ class ReaderSpeechFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -84,93 +93,90 @@ class ReaderSpeechFlowTest {
     fun readerSpeechControlsAreDpadOperableAndStopOnCommand() {
         openReader()
 
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.text("Stop").requireDisabled()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.composeRule.onNodeWithText("Stop").assertIsNotEnabled()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
         assertTrue(fakeSpeakers.speakers.single().playedTexts.single().startsWith("$ARTICLE_TITLE\n"))
 
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Paused"), timeoutMillis = 5_000)
-        robot.text("Paused").requireDisplayed()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Paused"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Paused").assertIsDisplayed()
 
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        // Stopping clamps the selection back to the Read aloud chip.
-        robot.await(textMatcher("Read aloud") and selectedMatcher(), timeoutMillis = 5_000)
-        robot.text("Read aloud").requireSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
 
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Actions"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     @Test
     fun stoppingSpeechClampsSelectionToReadAloudAndRightCannotStopAgain() {
         openReader()
 
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.text("Stop").requireSelected()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Stop") and unselectedMatcher(), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.composeRule.onNodeWithText("Stop").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Stop") and isNotSelected(), timeoutMillis = 5_000)
 
         val speaker = fakeSpeakers.speakers.single()
         assertEquals(1, speaker.stopCalls)
-        robot.select(textMatcher("Stop") and disabledMatcher()).requireDisabled()
-        robot.text("Read aloud").requireSelected()
-        robot.select(textMatcher("Stop") and unselectedMatcher()).requireNotSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
 
-        // Right skips the disabled Stop chip, so OK reads aloud again instead of stopping.
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
         assertEquals(1, speaker.stopCalls)
-        // Had Right parked the hidden selection on Stop, restarting would select it immediately.
-        robot.text("Pause").requireSelected()
-        robot.select(textMatcher("Stop") and unselectedMatcher()).requireNotSelected()
+        app.composeRule.onNodeWithText("Pause").assertIsSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
     }
 
     @Test
     fun readerSpeechRowShowsSpeechHintsAndRestoresArticleHintsOnDown() {
         openReader()
 
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.await(textMatcher("Select"), timeoutMillis = 5_000)
-        robot.text("Select").requireDisplayed()
-        robot.text("Body").requireDisplayed()
-        robot.text("Close").refutePresent()
-        robot.text("OK").refutePresent()
-        robot.text("Actions").refutePresent()
-        robot.text("Call").refutePresent()
-        robot.text("Previous").refutePresent()
-        robot.text("Next").refutePresent()
-        robot.text("Read aloud").requireSelected()
+        app.pressKey(Key.DirectionUp)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Select"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Select").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Body").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Close").assertDoesNotExist()
+        app.composeRule.onNodeWithText("OK").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Actions").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Call").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Next").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
 
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
-        robot.text("Pause").requireSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Pause").assertIsSelected()
 
-        robot.root().keyEvents { pressKey(Key.DirectionRight) }
-        robot.text("Stop").requireSelected()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Read aloud") and selectedMatcher(), timeoutMillis = 5_000)
-        robot.text("Read aloud").requireSelected()
+        app.pressKey(Key.DirectionRight)
+        app.composeRule.onNodeWithText("Stop").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
         assertEquals(1, fakeSpeakers.speakers.single().stopCalls)
 
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.await(textMatcher("Actions"), timeoutMillis = 5_000)
-        robot.text("Actions").requireDisplayed()
-        robot.text("Select").refutePresent()
-        robot.text("Body").refutePresent()
-        robot.text("Close").refutePresent()
-        robot.text("Previous").requireDisplayed()
-        robot.text("Next").requireDisplayed()
+        app.pressKey(Key.DirectionDown)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Actions").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Select").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Body").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Close").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Previous").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Next").assertIsDisplayed()
     }
 
     @Test
@@ -182,78 +188,84 @@ class ReaderSpeechFlowTest {
         }
         openReader()
 
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
+        app.pressKey(Key.DirectionUp)
 
-        robot.select(textMatcher("Read aloud") and disabledMatcher()).requireDisabled()
-        robot.text("No readable text").requireDisplayed()
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("No readable text").assertIsDisplayed()
         assertTrue(fakeSpeakers.speakers.isEmpty())
     }
 
     @Test
     fun networkRequiredVoiceShowsOfflineVoiceGuidance() {
         openReader()
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
         fakeSpeakers.speakers.single().setState(
             SpeechState.Unavailable(SpeechUnavailableReason.NETWORK_REQUIRED_VOICE),
         )
 
-        robot.await(textMatcher("Select an offline text-to-speech voice in Android settings, then reopen this article."), timeoutMillis = 5_000)
-        robot.select(textMatcher("Read aloud") and disabledMatcher()).requireDisabled()
+        app.composeRule.waitUntilExactlyOneExists(
+            hasText("Select an offline text-to-speech voice in Android settings, then reopen this article."),
+            timeoutMillis = 5_000,
+        )
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
     }
 
     @Test
     fun initializingSpeechDisablesControlsAndShowsStatus() {
         openReader()
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
         fakeSpeakers.speakers.single().setState(SpeechState.Initializing)
 
-        robot.awaitAny(textMatcher("Preparing speech…") and disabledMatcher(), timeoutMillis = 5_000)
-        robot.select(textMatcher("Preparing speech…") and disabledMatcher()).requireDisabled()
-        robot.text("Stop").requireDisabled()
+        app.composeRule.waitUntilAtLeastOneExists(
+            hasText("Preparing speech…") and isNotEnabled(),
+            timeoutMillis = 5_000,
+        )
+        app.composeRule.onNode(hasText("Preparing speech…") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Stop").assertIsNotEnabled()
     }
 
     @Test
     fun initializationFailureShowsTextToSpeechSettingsGuidance() {
         openReader()
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 15_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 15_000)
 
         fakeSpeakers.speakers.single().setState(
             SpeechState.Unavailable(SpeechUnavailableReason.ENGINE_INITIALIZATION_FAILED),
         )
 
-        robot.await(textMatcher("Text-to-speech is unavailable. Check Android text-to-speech settings."), timeoutMillis = 15_000)
-        robot.select(textMatcher("Read aloud") and disabledMatcher()).requireDisabled()
+        app.composeRule.waitUntilExactlyOneExists(
+            hasText("Text-to-speech is unavailable. Check Android text-to-speech settings."),
+            timeoutMillis = 15_000,
+        )
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
     }
 
     @Test
     fun speechResourcesAreReleasedWhenLeavingTheReader() {
         openReader()
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
-        robot.onActivity { activity ->
-            activity.onBackPressedDispatcher.onBackPressed()
-        }
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.timeline.awaitHeader()
 
         assertEquals(1, fakeSpeakers.speakers.single().releaseCalls)
     }
 
     private fun openReader() {
-        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.awaitNone(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.await(textMatcher(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(ARTICLE_TITLE)
     }
 
     private companion object {

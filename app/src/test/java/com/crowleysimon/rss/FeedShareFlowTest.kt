@@ -2,9 +2,16 @@ package com.crowleysimon.rss
 
 import android.content.Intent
 import android.text.SpannableString
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
+import com.crowleysimon.rss.testing.TEST_SHARED_FEED_URL
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -14,7 +21,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +41,15 @@ class FeedShareFlowTest {
 
     @get:Rule(order = 1)
     @Suppress("DEPRECATION")
-    val robot = feedShareRobot()
+    val composeRule = AndroidComposeTestRule(
+        activityRule = ActivityScenarioRule<MainActivity>(shareIntent(TEST_SHARED_FEED_URL)),
+        activityProvider = { rule ->
+            var activity: MainActivity? = null
+            rule.scenario.onActivity { activity = it }
+            requireNotNull(activity)
+        },
+    )
+
     @Inject
     lateinit var repository: RssRepository
 
@@ -58,21 +72,21 @@ class FeedShareFlowTest {
     fun newIntentShareReplacesTheOpenPreviewWithTheNewFeed() {
         assertSharedUrlPreview()
 
-        robot.share("https://share.example/other.xml")
+        sendWarmShare("https://share.example/other.xml")
 
         // One preview, not two: the controller returns to Add feed before the new
         // share is resolved, and Back from the preview reaches the form rather than
         // a stale preview underneath it.
-        robot.await(textMatcher("Feed preview"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
         assertEquals(
             1,
-            robot.texts("Feed preview").fetch().size,
+            composeRule.onAllNodesWithText("Feed preview").fetchSemanticsNodes().size,
         )
-        robot.text("Subscribe", substring = true).requireDisplayed()
-        robot.back()
+        composeRule.onNodeWithText("Subscribe", substring = true).assertIsDisplayed()
+        goBack()
         // The shared URL remains in the field, so the header identifies the form; the
         // prompt is a placeholder and is gone once the field has text.
-        robot.await(textMatcher("Add feed"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
         assertNoFeedsSubscribed()
     }
 
@@ -82,7 +96,7 @@ class FeedShareFlowTest {
         val intent = Intent(Intent.ACTION_SEND)
             .setType("text/plain; charset=utf-8")
             .putExtra(Intent.EXTRA_TEXT, SpannableString(url))
-        robot.receive(intent)
+        composeRule.runOnUiThread { composeRule.activity.receiveSharedFeedIntent(intent) }
 
         assertSharedUrlPreview()
         assertNoFeedsSubscribed()
@@ -90,11 +104,17 @@ class FeedShareFlowTest {
 
     @Test
     fun invalidAndAmbiguousSharesShowErrorsWithoutFetchingOrSubscribing() {
-        robot.share("http://example.com/feed")
-        robot.await(textMatcher("Share one HTTPS feed URL to add it."), timeoutMillis = 5_000)
+        sendWarmShare("http://example.com/feed")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Share one HTTPS feed URL to add it."),
+            timeoutMillis = 5_000,
+        )
 
-        robot.share("https://one.example/feed https://two.example/feed")
-        robot.await(textMatcher("Share only one feed URL at a time."), timeoutMillis = 5_000)
+        sendWarmShare("https://one.example/feed https://two.example/feed")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Share only one feed URL at a time."),
+            timeoutMillis = 5_000,
+        )
         assertNoFeedsSubscribed()
     }
 
@@ -104,20 +124,28 @@ class FeedShareFlowTest {
      * feed name. That is enough to prove discovery resolved and the preview opened.
      */
     private fun assertSharedUrlPreview() {
-        robot.await(textMatcher("Feed preview"), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 10_000)
         // Wait for the outgoing Add feed screen so the assertions only see the preview.
-        robot.awaitNone(textMatcher("Add feed"), timeoutMillis = 5_000)
-        robot.text("share.example").requireDisplayed()
-        robot.text("Subscribe", substring = true).requireDisplayed()
+        composeRule.waitUntilDoesNotExist(hasText("Add feed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("share.example").assertIsDisplayed()
+        composeRule.onNodeWithText("Subscribe", substring = true).assertIsDisplayed()
     }
 
     private fun assertNoFeedsSubscribed() {
         runBlocking { assertTrue(repository.observeFeeds().first().isEmpty()) }
     }
 
+    private fun sendWarmShare(text: String) {
+        composeRule.runOnUiThread {
+            composeRule.activity.receiveSharedFeedIntent(shareIntent(text))
+        }
+    }
 
+    private fun goBack() {
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+    }
 
-
-
-
+    private fun shareIntent(text: String): Intent = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, text)
 }

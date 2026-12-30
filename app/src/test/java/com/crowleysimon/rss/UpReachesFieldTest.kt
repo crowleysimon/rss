@@ -1,19 +1,18 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +27,7 @@ class UpReachesFieldTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -72,74 +71,37 @@ class UpReachesFieldTest {
         }
     }
 
-    private val focusedNodes = matcher("focused nodes") {
-        it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
-            it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
-        }
-    }
-
-    /** The list box: focusable, no own text, not clickable, containing [label]. */
-    private fun listBoxContaining(label: String) =
-        matcher("focusable list") { n ->
-            n.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) &&
-                !n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) &&
-                !n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        }.and(
-            containing(
-                textMatcher(label, substring = true),
-            ),
-        )
-
     @Test
     fun searchUpFromTheFirstResultReachesTheQueryField() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        robot.await(textMatcher("Search: ", substring = true), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openSearch()
 
-        robot.select(editableMatcher())
-            .performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        awaitFocused(editableMatcher())
-        robot.select(editableMatcher()).enterText("Rain")
-
-        robot.await(textMatcher("Raincheck Article"), timeoutMillis = 5_000)
+        app.search.focusQueryField()
+        app.search.typeQuery("Rain")
+        app.composeRule.waitUntilExactlyOneExists(
+            androidx.compose.ui.test.hasText("Raincheck Article"),
+            timeoutMillis = 5_000,
+        )
 
         // Field Down enters the results list (family text-entry recipe).
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        awaitFocused(listBoxContaining("Raincheck Article"))
+        app.search.enterResultsList()
+        app.search.awaitResultsListFocused("Raincheck Article")
 
         // Up from the first result must hand focus back to the query field, not wrap.
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        awaitFocused(editableMatcher())
-        robot.select(editableMatcher()).requireDisplayed()
+        app.pressKey(Key.DirectionUp)
+        app.search.awaitFieldFocused()
+        app.composeRule.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
     @Test
     fun foldersUpFromTheFirstRowReachesTheNameField() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("More"), timeoutMillis = 5_000)
-        awaitFocused(
-            containing(
-                textMatcher("Add feed", substring = true),
-            ),
-        )
-        repeat(2) { robot.root().keyEvents { pressKey(Key.DirectionDown) } }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("Name: "), timeoutMillis = 5_000)
-        robot.await(textMatcher("News", substring = true), timeoutMillis = 5_000)
-
-        val lists = robot.all(listBoxContaining("News"))
-        assertEquals(1, lists.fetch().size)
-        lists[0].performAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        awaitFocused(listBoxContaining("News"))
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
+        app.more.awaitRowFocused("Add feed")
+        app.more.openFolders(firstFolderName = "News", focusList = true)
 
         // Up from the first folder must hand focus to the name field, not wrap.
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        awaitFocused(editableMatcher())
+        app.pressKey(Key.DirectionUp)
+        app.feeds.awaitFolderFieldFocused()
     }
 }

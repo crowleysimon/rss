@@ -1,6 +1,18 @@
 package com.crowleysimon.rss.ui.screens.feeds
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.testing.FakeRefresher
 import com.crowleysimon.rss.testing.MainDispatcherRule
@@ -10,7 +22,6 @@ import com.crowleysimon.rss.ui.theme.RssTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,15 +34,13 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class FeedsScreenTest {
-    private val fixture = ScreenFixture()
-
-    @get:Rule(order = 0)
-    val robot = feedsScreenRobot(fixture)
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    @get:Rule
+    val composeRule = createComposeRule()
 
+    private val fixture = ScreenFixture()
 
 
     @After
@@ -39,14 +48,35 @@ class FeedsScreenTest {
         fixture.close()
     }
 
-
+    private fun show(
+        onOpenFeed: (String) -> Unit = {},
+        onAddFeed: () -> Unit = {},
+        onFolders: () -> Unit = {},
+    ) {
+        val viewModel = fixture.tracked(
+            FeedsViewModel(repository = fixture.repository, refresher = FakeRefresher()),
+        )
+        composeRule.setContent {
+            RssTheme {
+                FeedsScreen(
+                    controller = fixture.controller,
+                    onOpenFeed = onOpenFeed,
+                    onAddFeed = onAddFeed,
+                    onFolders = onFolders,
+                    onSearch = {},
+                    onClose = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
 
     @Test
     fun `an empty library says so instead of showing an empty list`() {
-        robot.show()
+        show()
 
-        robot.text(fixture.str(R.string.common_feeds)).requireDisplayed()
-        robot.text(fixture.str(R.string.feeds_empty)).requireDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.common_feeds)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_empty)).assertIsDisplayed()
     }
 
     @Test
@@ -56,17 +86,17 @@ class FeedsScreenTest {
             fixture.addFeed("Alpha", folderId = news)
             fixture.addFeed("Zeta")
         }
-        robot.show()
+        show()
 
-        robot.awaitAny(textMatcher(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(hasText(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
 
         // The folder headers are the grouping a user navigates by, and the
         // numbering runs over feeds only, not over headers. SectionHeader
         // uppercases, so match the shouted form.
-        robot.text("NEWS").requireDisplayed()
-        robot.text(fixture.str(R.string.feeds_unfiled).uppercase()).requireDisplayed()
-        robot.text(numberedLabel(0, "Alpha")).requireDisplayed()
-        robot.text(numberedLabel(1, "Zeta")).requireDisplayed()
+        composeRule.onNodeWithText("NEWS").assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled).uppercase()).assertIsDisplayed()
+        composeRule.onNodeWithText(numberedLabel(0, "Alpha")).assertIsDisplayed()
+        composeRule.onNodeWithText(numberedLabel(1, "Zeta")).assertIsDisplayed()
     }
 
     @Test
@@ -75,30 +105,30 @@ class FeedsScreenTest {
             val news = fixture.addFolder("News")
             fixture.addFeed("Alpha", folderId = news)
         }
-        robot.show()
-        robot.awaitAny(textMatcher(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
+        show()
+        composeRule.waitUntilAtLeastOneExists(hasText(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
 
         // The section header already names the folder, so the row must not
         // repeat it and only one node should carry "News" at any casing.
-        robot.text("NEWS").requireDisplayed()
-        robot.text(numberedLabel(0, "Alpha"))
-            .requireSelector(!textMatcher("News", ignoreCase = true))
-        robot.texts("News", ignoreCase = true).requireCount(1)
+        composeRule.onNodeWithText("NEWS").assertIsDisplayed()
+        composeRule.onNodeWithText(numberedLabel(0, "Alpha"))
+            .assert(!hasText("News", ignoreCase = true))
+        composeRule.onAllNodesWithText("News", ignoreCase = true).assertCountEquals(1)
     }
 
     @Test
     fun `does not repeat unfiled under the unfiled header`() {
         runBlocking { fixture.addFeed("Loose Feed") }
-        robot.show()
-        robot.awaitAny(textMatcher(numberedLabel(0, "Loose Feed")), timeoutMillis = 5_000)
+        show()
+        composeRule.waitUntilAtLeastOneExists(hasText(numberedLabel(0, "Loose Feed")), timeoutMillis = 5_000)
 
         // The uppercase section header is the only place the grouping belongs;
         // the row must not spend its secondary line repeating it.
-        robot.text(fixture.str(R.string.feeds_unfiled).uppercase()).requireDisplayed()
-        robot.text(numberedLabel(0, "Loose Feed"))
-            .requireSelector(!textMatcher(fixture.str(R.string.feeds_unfiled), ignoreCase = true))
-        robot.texts(fixture.str(R.string.feeds_unfiled), ignoreCase = true)
-            .requireCount(1)
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled).uppercase()).assertIsDisplayed()
+        composeRule.onNodeWithText(numberedLabel(0, "Loose Feed"))
+            .assert(!hasText(fixture.str(R.string.feeds_unfiled), ignoreCase = true))
+        composeRule.onAllNodesWithText(fixture.str(R.string.feeds_unfiled), ignoreCase = true)
+            .assertCountEquals(1)
     }
 
     @Test
@@ -108,29 +138,35 @@ class FeedsScreenTest {
             fixture.addArticle(id = "a1", feedId = feedId)
             fixture.addArticle(id = "a2", feedId = feedId)
         }
-        robot.show()
+        show()
 
         // The badge is how a user triages without opening anything.
-        robot.awaitAny(textMatcher(numberedLabel(0, "Busy Feed")), timeoutMillis = 5_000)
-        robot.text("2").requireDisplayed()
+        composeRule.waitUntilAtLeastOneExists(
+            hasText(numberedLabel(0, "Busy Feed")),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("2").assertIsDisplayed()
     }
 
     @Test
     fun `a failing feed shows its error text`() {
         runBlocking { fixture.addFeed("Broken Feed", errorMessage = "HTTP 500") }
-        robot.show()
+        show()
 
-        robot.awaitAny(textMatcher("HTTP 500"), timeoutMillis = 5_000)
-        robot.text("HTTP 500").requireDisplayed()
+        composeRule.waitUntilAtLeastOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("HTTP 500").assertIsDisplayed()
     }
 
     @Test
     fun `a healthy feed shows no failure row`() {
         runBlocking { fixture.addFeed("Healthy Feed") }
-        robot.show()
-        robot.awaitAny(textMatcher(numberedLabel(0, "Healthy Feed")), timeoutMillis = 5_000)
+        show()
+        composeRule.waitUntilAtLeastOneExists(
+            hasText(numberedLabel(0, "Healthy Feed")),
+            timeoutMillis = 5_000,
+        )
 
-        robot.text(fixture.str(R.string.feeds_failing)).refutePresent()
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_failing)).assertDoesNotExist()
     }
 
     @Test
@@ -138,10 +174,10 @@ class FeedsScreenTest {
         lateinit var alpha: String
         runBlocking { alpha = fixture.addFeed("Alpha") }
         var opened: String? = null
-        robot.show(onOpenFeed = { opened = it })
-        robot.awaitAny(textMatcher(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
+        show(onOpenFeed = { opened = it })
+        composeRule.waitUntilAtLeastOneExists(hasText(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
 
-        robot.text(numberedLabel(0, "Alpha")).click()
+        composeRule.onNodeWithText(numberedLabel(0, "Alpha")).performClick()
 
         assertEquals(alpha, opened)
     }
@@ -152,14 +188,14 @@ class FeedsScreenTest {
             fixture.addFeed("Alpha")
             fixture.addFeed("Beta")
         }
-        robot.show()
-        robot.awaitAny(textMatcher(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
+        show()
+        composeRule.waitUntilAtLeastOneExists(hasText(numberedLabel(0, "Alpha")), timeoutMillis = 5_000)
 
         // ScreenHeader renders the count as its own Text prefixed with two
         // spaces. Matching that exact form is what distinguishes the header
         // count from the "2" that prefixes the second feed's row. The count
         // comes from a plural string resource, not a raw number.
-        robot.text("  2 feeds").requireDisplayed()
+        composeRule.onNodeWithText("  2 feeds").assertIsDisplayed()
     }
 
     @Test
@@ -169,14 +205,18 @@ class FeedsScreenTest {
         runBlocking {
             fixture.addFeed(title = longTitle, errorMessage = longError)
         }
-        robot.show()
-        robot.awaitAny(textMatcher(longError), timeoutMillis = 5_000)
+        show()
+        composeRule.waitUntilAtLeastOneExists(hasText(longError), timeoutMillis = 5_000)
 
         // Constrained single-line text must ellipsize (family §13) so it never
         // hard-clips mid-glyph on narrow 270-320 dp viewports.
-        robot.text(numberedLabel(0, longTitle)).assertEllipsized()
-        robot.text(longError).assertEllipsized()
+        assertEllipsized(composeRule.onNodeWithText(numberedLabel(0, longTitle)))
+        assertEllipsized(composeRule.onNodeWithText(longError))
     }
 
-
+    private fun assertEllipsized(node: SemanticsNodeInteraction) {
+        val results = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(TextOverflow.Ellipsis, results.first().layoutInput.overflow)
+    }
 }

@@ -1,17 +1,18 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +27,7 @@ class FeedsSectionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -61,62 +62,38 @@ class FeedsSectionsFlowTest {
 
     @Test
     fun feedsRenderAsFolderSectionsAndDigitOpensAFeed() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        robot.text("UNFILED").requireDisplayed()
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
+        app.composeRule.onNodeWithText("UNFILED").assertIsDisplayed()
 
         // Digit 1 must hit the first *feed*; the section header above it is not selectable,
         // and the auto-jump keeps the highlight off headers.
-        robot.root().keyEvents { pressKey(Key.One) }
+        app.pressDigit(1)
 
-        robot.awaitNone(textMatcher("NEWS"), timeoutMillis = 5_000)
-        robot.text("Zebra Feed").requireDisplayed()
-    }
-
-    private val focusedNodes = matcher("focused nodes") {
-        it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
-            it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: RobotSelector) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(focusedNodes.and(inside)).fetch().isNotEmpty()
-        }
+        app.composeRule.waitUntilDoesNotExist(hasText("NEWS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
     }
 
     @Test
     fun focusMemoryKeepsTheSelectedFeedAcrossSections() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        awaitFocused(
-            containing(textMatcher("NEWS")),
-        )
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
+        app.feeds.awaitFeedFocused("NEWS")
 
         // Auto-selected entry 0 (Zebra, under NEWS); Down skips UNFILED to Alpha at index 3.
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        robot.await(textMatcher("More"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionDown)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
 
         // Return to Feeds: selection must still be Alpha (sections space), not clamped into
         // the feeds space onto Zebra.
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
-        robot.await(textMatcher("NEWS"), timeoutMillis = 5_000)
-        awaitFocused(
-            containing(textMatcher("NEWS")),
-        )
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionCenter)
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedFocused("NEWS")
+        app.feeds.openSelectedFeed()
 
-        robot.awaitNone(textMatcher("UNFILED"), timeoutMillis = 5_000)
-        robot.text("Alpha Feed").requireDisplayed()
-        robot.text("Zebra Feed").refutePresent()
+        app.composeRule.waitUntilDoesNotExist(hasText("UNFILED"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
     }
 }

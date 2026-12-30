@@ -1,13 +1,13 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import com.crowleysimon.rss.testing.dispatchKey
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +22,7 @@ class NumberShortcutsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = activityRobot()
+    val app = RssAppRobot()
 
     @Before
     fun setUp() {
@@ -31,13 +31,12 @@ class NumberShortcutsFlowTest {
 
     @Test
     fun numberKeyRunsTheNumberedRow() {
-        robot.await(textMatcher("RSS"), timeoutMillis = 5_000)
-        robot.runOnUiThread { robot.host.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        robot.await(textMatcher("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
 
-        robot.root().keyEvents { pressKey(Key.Two) }
+        app.pressDigit(2)
 
-        robot.awaitNone(textMatcher("1 Add feed"), timeoutMillis = 5_000)
-        robot.text("Feeds").requireDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Feeds").assertIsDisplayed()
     }
 }

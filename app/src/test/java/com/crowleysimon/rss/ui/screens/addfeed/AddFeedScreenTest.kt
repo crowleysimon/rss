@@ -4,6 +4,24 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -34,7 +52,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,15 +70,23 @@ class AddFeedScreenTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
     private val fixture = ScreenFixture()
-
-    @get:Rule(order = 0)
-    val robot = addFeedScreenRobot(fixture)
-
     private var server: MockWebServer? = null
 
     /** Holds discovery open until the test releases it, so progress can be observed. */
+    private class GatedFetcher(private val body: String) : FeedFetcher {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
 
+        override suspend fun fetch(url: String, etag: String?, lastModified: String?): FetchResult {
+            started.complete(Unit)
+            release.await()
+            return FetchResult(status = 200, body = body, etag = null, lastModified = null)
+        }
+    }
 
     @After
     fun tearDown() {
@@ -69,27 +94,91 @@ class AddFeedScreenTest {
         server?.shutdown()
     }
 
+    private fun show(
+        fetcher: FeedFetcher = FakeFeedFetcher(),
+        parser: FeedParser = RssParserFeedParser(),
+        searchClient: FakeFeedSearchClient = FakeFeedSearchClient(),
+        onOpenPreview: (FeedPreviewArgs) -> Unit = {},
+        onOpenFeed: (String) -> Unit = {},
+        onClose: () -> Unit = {},
+    ) {
+        val viewModel = fixture.tracked(
+            AddFeedViewModel(
+                repository = fixture.repository,
+                discovery = com.crowleysimon.rss.feed.FeedDiscovery(fetcher, parser),
+                searchClient = searchClient,
+                importer = OpmlImporter(fixture.repository),
+            ),
+        )
+        composeRule.setContent {
+            RssTheme {
+                AddFeedScreen(
+                    controller = fixture.controller,
+                    onOpenPreview = onOpenPreview,
+                    onOpenFeed = onOpenFeed,
+                    onClose = onClose,
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
 
+    private val focusedNodes = SemanticsMatcher("focused nodes") {
+        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
+    }
+
+    /** The list box: focusable, no own text, not clickable, containing [label]. */
+    private fun listBoxContaining(label: String) =
+        SemanticsMatcher("focusable list") { node ->
+            node.config.contains(SemanticsActions.RequestFocus) &&
+                !node.config.contains(SemanticsProperties.Text) &&
+                !node.config.contains(SemanticsActions.OnClick)
+        }.and(hasAnyDescendant(hasText(label, substring = true)))
+
+    /** The results list container: focusable and not the text field. */
+    private val resultsBox = SemanticsMatcher("focusable results box") { node ->
+        node.config.contains(SemanticsActions.RequestFocus) &&
+            !node.config.contains(SemanticsProperties.Text) &&
+            !node.config.contains(SemanticsActions.OnClick) &&
+            !node.config.contains(SemanticsActions.SetText)
+    }
+
+    private fun awaitFocused(matcher: SemanticsMatcher) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(matcher)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** The arrival autofocus races the test clock; put focus there explicitly. */
+    private fun focusTheUrlField() {
+        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        awaitFocused(hasSetTextAction())
+    }
+
+    private fun submitFromTheField() {
+        focusTheUrlField()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+    }
 
     @Test
     fun `shows the search-or-url label and the down and call hints`() {
-        robot.show()
-        robot.focusTheUrlField()
+        show()
+        focusTheUrlField()
 
-        robot.text(fixture.str(R.string.common_add_feed)).requireDisplayed()
-        robot.text(fixture.str(R.string.addfeed_search_or_url_label)).requireDisplayed()
-        robot.text(fixture.str(R.string.addfeed_hint_search)).requireDisplayed()
-        robot.text(fixture.str(R.string.common_import_opml)).requireDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.common_add_feed)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.addfeed_search_or_url_label)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.addfeed_hint_search)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.common_import_opml)).assertIsDisplayed()
     }
 
     @Test
     fun `typing a url puts it in the field without searching`() {
         val client = FakeFeedSearchClient()
-        robot.show(searchClient = client)
+        show(searchClient = client)
 
-        robot.select(editableMatcher()).enterText("https://typed.example/feed.xml")
+        composeRule.onNode(hasSetTextAction()).performTextInput("https://typed.example/feed.xml")
 
-        robot.text("https://typed.example/feed.xml").requireDisplayed()
+        composeRule.onNodeWithText("https://typed.example/feed.xml").assertIsDisplayed()
         // The client must not see a query until the user submits.
         assertTrue(client.queries.isEmpty())
     }
@@ -108,18 +197,18 @@ class AddFeedScreenTest {
                 ),
             )
         }
-        robot.show(searchClient = client)
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("verge")
+        show(searchClient = client)
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("verge")
 
-        robot.select(editableMatcher()).submitIme()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.awaitAny(textMatcher("The Verge", substring = true), timeoutMillis = 5_000)
-        robot.text("The Verge", substring = true).requireDisplayed()
+        composeRule.waitUntilAtLeastOneExists(hasText("The Verge", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("The Verge", substring = true).assertIsDisplayed()
         val readers = fixture.str(R.string.addfeed_readers, "1.4M")
-        robot.text(
+        composeRule.onNodeWithText(
             fixture.str(R.string.addfeed_subtitle_pair, "theverge.example", readers),
-        ).requireDisplayed()
+        ).assertIsDisplayed()
         assertEquals(listOf("verge"), client.queries)
     }
 
@@ -141,15 +230,15 @@ class AddFeedScreenTest {
             )
         }
         var openedFeed: String? = null
-        robot.show(searchClient = client, onOpenFeed = { openedFeed = it })
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("already")
-        robot.submitFromTheField()
+        show(searchClient = client, onOpenFeed = { openedFeed = it })
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("already")
+        submitFromTheField()
 
-        robot.await(textMatcher("Subscribed"), timeoutMillis = 5_000)
-        robot.text("Subscribed").click()
+        composeRule.waitUntilExactlyOneExists(hasText("Subscribed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Subscribed").performClick()
 
-        robot.waitUntil(timeoutMillis = 5_000) { openedFeed != null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { openedFeed != null }
         assertEquals(existing, openedFeed)
     }
 
@@ -168,15 +257,15 @@ class AddFeedScreenTest {
             )
         }
         var opened: FeedPreviewArgs? = null
-        robot.show(searchClient = client, onOpenPreview = { opened = it })
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("verge")
-        robot.submitFromTheField()
+        show(searchClient = client, onOpenPreview = { opened = it })
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("verge")
+        submitFromTheField()
 
-        robot.awaitAny(textMatcher("The Verge", substring = true), timeoutMillis = 5_000)
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilAtLeastOneExists(hasText("The Verge", substring = true), timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        robot.waitUntil(timeoutMillis = 5_000) { opened != null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { opened != null }
         val args = requireNotNull(opened)
         assertEquals("https://theverge.example/rss", args.feedUrl)
         assertEquals("The Verge", args.title)
@@ -193,17 +282,17 @@ class AddFeedScreenTest {
         stub.enqueue(MockResponse().setResponseCode(200).setBody(RSS))
         val client = FakeFeedSearchClient()
         var opened: FeedPreviewArgs? = null
-        robot.show(
+        show(
             fetcher = HttpFeedFetcher(OkHttpClient()),
             searchClient = client,
             onOpenPreview = { opened = it },
         )
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText(stub.url("/feed.xml").toString())
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput(stub.url("/feed.xml").toString())
 
-        robot.select(editableMatcher()).submitIme()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.waitUntil(timeoutMillis = 10_000) { opened != null }
+        composeRule.waitUntil(timeoutMillis = 10_000) { opened != null }
         val args = requireNotNull(opened)
         assertEquals(stub.url("/feed.xml").toString(), args.feedUrl)
         assertEquals(PREVIEW_TITLE, args.title)
@@ -212,43 +301,46 @@ class AddFeedScreenTest {
         assertTrue(client.queries.isEmpty())
 
         // The resolved URL must not leave the no-results state behind it.
-        robot.idle()
-        robot.text(
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(
             fixture.str(R.string.addfeed_no_results, stub.url("/feed.xml").toString()),
-        ).refutePresent()
+        ).assertDoesNotExist()
     }
 
     @Test
     fun `url discovery shows its status line instead of a second progress message`() {
-        val fetcher = AddFeedScreenRobot.GatedFetcher(RSS)
+        val fetcher = GatedFetcher(RSS)
         var opened: FeedPreviewArgs? = null
-        robot.show(fetcher = fetcher, onOpenPreview = { opened = it })
-        robot.focusTheUrlField()
+        show(fetcher = fetcher, onOpenPreview = { opened = it })
+        focusTheUrlField()
         val url = "https://progress.example/feed.xml"
-        robot.select(editableMatcher()).enterText(url)
+        composeRule.onNode(hasSetTextAction()).performTextInput(url)
 
-        robot.select(editableMatcher()).submitIme()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.waitUntil(timeoutMillis = 5_000) { fetcher.started.isCompleted }
+        composeRule.waitUntil(timeoutMillis = 5_000) { fetcher.started.isCompleted }
         // The status line owns the progress copy during URL discovery; the empty
         // state must not say "Searching…" (or claim there are no results) too.
-        robot.text(fixture.str(R.string.status_fetching)).requireDisplayed()
-        robot.text(fixture.str(R.string.addfeed_searching)).refutePresent()
-        robot.text(fixture.str(R.string.addfeed_no_results, url)).refutePresent()
+        composeRule.onNodeWithText(fixture.str(R.string.status_fetching)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.addfeed_searching)).assertDoesNotExist()
+        composeRule.onNodeWithText(fixture.str(R.string.addfeed_no_results, url)).assertDoesNotExist()
 
         fetcher.release.complete(Unit)
-        robot.waitUntil(timeoutMillis = 5_000) { opened != null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { opened != null }
     }
 
     @Test
     fun `a search failure shows the retry row and retries with OK`() {
         val client = FakeFeedSearchClient().apply { error = IOException("offline") }
-        robot.show(searchClient = client)
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("news")
-        robot.select(editableMatcher()).submitIme()
+        show(searchClient = client)
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("news")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.await(textMatcher(fixture.str(R.string.addfeed_search_unavailable), substring = true), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(fixture.str(R.string.addfeed_search_unavailable), substring = true),
+            timeoutMillis = 5_000,
+        )
 
         client.error = null
         client.results = listOf(
@@ -261,33 +353,36 @@ class AddFeedScreenTest {
                 subscribers = null,
             ),
         )
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        robot.awaitAny(textMatcher("Recovered", substring = true), timeoutMillis = 5_000)
-        robot.text("Recovered", substring = true).requireDisplayed()
+        composeRule.waitUntilAtLeastOneExists(hasText("Recovered", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Recovered", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun `a submitted search with no matches shows the empty state`() {
-        robot.show()
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("nothing")
-        robot.select(editableMatcher()).submitIme()
+        show()
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("nothing")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.await(textMatcher(fixture.str(R.string.addfeed_no_results, "nothing")), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(fixture.str(R.string.addfeed_no_results, "nothing")),
+            timeoutMillis = 5_000,
+        )
     }
 
     @Test
     fun `down from an empty field leaves the field and focuses the results area`() {
-        robot.show()
-        robot.focusTheUrlField()
+        show()
+        focusTheUrlField()
 
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(robot.focusedNodes.and(robot.resultsBox)).fetch().isNotEmpty() &&
-                robot.all(robot.focusedNodes.and(editableMatcher())).fetch().isEmpty()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(resultsBox)).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -305,53 +400,53 @@ class AddFeedScreenTest {
                 ),
             )
         }
-        robot.show(searchClient = client)
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("focus")
+        show(searchClient = client)
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("focus")
 
-        robot.select(editableMatcher()).submitIme()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(robot.focusedNodes.and(editableMatcher())).fetch().isEmpty()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
-        robot.select(editableMatcher()).requireUnfocused()
-        robot.awaitAny(textMatcher("Focusable", substring = true), timeoutMillis = 5_000)
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitUntilAtLeastOneExists(hasText("Focusable", substring = true), timeoutMillis = 5_000)
         assertEquals(listOf("focus"), client.queries)
 
         // Pressing OK on an already-submitted draft hands focus to the results
         // without firing a duplicate network search.
-        robot.focusTheUrlField()
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        focusTheUrlField()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(robot.focusedNodes.and(editableMatcher())).fetch().isEmpty()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
-        robot.select(editableMatcher()).requireUnfocused()
-        robot.idle()
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitForIdle()
         assertEquals(listOf("focus"), client.queries)
 
         // Changing the draft and pressing OK submits the new query and hands focus to results.
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).clear()
-        robot.select(editableMatcher()).enterText("kotlin")
-        robot.root().keyEvents { pressKey(Key.DirectionCenter) }
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        composeRule.onNode(hasSetTextAction()).performTextInput("kotlin")
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(robot.focusedNodes.and(editableMatcher())).fetch().isEmpty()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
-        robot.select(editableMatcher()).requireUnfocused()
-        robot.waitUntil(timeoutMillis = 5_000) { client.queries.size == 2 }
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitUntil(timeoutMillis = 5_000) { client.queries.size == 2 }
         assertEquals(listOf("focus", "kotlin"), client.queries)
 
         // Pressing IME Search on the already-submitted draft also skips a duplicate search.
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).submitIme()
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performImeAction()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.all(robot.focusedNodes.and(editableMatcher())).fetch().isEmpty()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
         }
-        robot.select(editableMatcher()).requireUnfocused()
-        robot.idle()
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.waitForIdle()
         assertEquals(listOf("focus", "kotlin"), client.queries)
     }
 
@@ -369,17 +464,17 @@ class AddFeedScreenTest {
                 ),
             )
         }
-        robot.show(searchClient = client)
-        robot.focusTheUrlField()
-        robot.select(editableMatcher()).enterText("focus")
-        robot.submitFromTheField()
-        robot.awaitFocused(robot.listBoxContaining("Focusable"))
+        show(searchClient = client)
+        focusTheUrlField()
+        composeRule.onNode(hasSetTextAction()).performTextInput("focus")
+        submitFromTheField()
+        awaitFocused(listBoxContaining("Focusable"))
 
-        robot.root().keyEvents { pressKey(Key.DirectionUp) }
-        robot.awaitFocused(editableMatcher())
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        awaitFocused(hasSetTextAction())
 
-        robot.root().keyEvents { pressKey(Key.DirectionDown) }
-        robot.awaitFocused(robot.listBoxContaining("Focusable"))
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        awaitFocused(listBoxContaining("Focusable"))
     }
 
     @Test
@@ -388,32 +483,32 @@ class AddFeedScreenTest {
         // call to `literalDigit`: the proof runner reverts the production
         // change and recompiles the tests, so a test naming the new function
         // would fail to build before it could fail as a test.
-        robot.show()
+        show()
         // Clearing focuses the field, which starts empty on this screen.
-        robot.select(editableMatcher()).clear()
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
 
         // Feed URLs carry digits; a T9 IME remaps them to letters unless the
         // field consumes each number key and types the literal character.
-        robot.pressDigitsInOrder()
-        robot.select(editableMatcher()).requireText("0123456789")
+        composeRule.pressDigitsInOrder()
+        composeRule.onNode(hasSetTextAction()).assertTextEquals("0123456789")
 
         // A held digit sends a stream of KeyDowns with climbing repeatCounts
         // and must append exactly once. The platform's own typed-key handling
         // repeats, so this assertion fails while the field does not consume.
-        robot.select(editableMatcher()).clear()
-        robot.holdDigitsInOrder()
-        robot.select(editableMatcher()).requireText("0123456789")
+        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        composeRule.holdDigitsInOrder()
+        composeRule.onNode(hasSetTextAction()).assertTextEquals("0123456789")
     }
 
     @Test
     fun `call starts the opml import path from the search field`() {
-        robot.show()
-        robot.focusTheUrlField()
+        show()
+        focusTheUrlField()
 
-        robot.runOnUiThread { fixture.controller.handleKey(HardwareKey.Call) }
+        composeRule.runOnUiThread { fixture.controller.handleKey(HardwareKey.Call) }
 
-        val shadow = Shadows.shadowOf(robot.host)
-        robot.waitUntil(timeoutMillis = 5_000) {
+        val shadow = Shadows.shadowOf(composeRule.activity)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             shadow.peekNextStartedActivityForResult() != null
         }
         val intent = shadow.peekNextStartedActivityForResult()!!.intent
@@ -427,8 +522,8 @@ class AddFeedScreenTest {
 
     @Test
     fun `add feed keeps the app-wide hardware shortcuts enabled`() {
-        robot.show()
-        robot.idle()
+        show()
+        composeRule.waitForIdle()
 
         assertTrue(fixture.controller.hardwareShortcutsEnabled)
     }
@@ -436,23 +531,23 @@ class AddFeedScreenTest {
     @Test
     @Config(qualifiers = "w200dp-h320dp")
     fun promptIsTheFieldPlaceholderAndLeavesOnceTextIsTyped() {
-        robot.show()
-        robot.focusTheUrlField()
+        show()
+        focusTheUrlField()
 
         val prompt = fixture.str(R.string.addfeed_search_or_url_label)
         // Empty field: the prompt is the placeholder inside the field.
-        robot.text(prompt).requireDisplayed()
+        composeRule.onNodeWithText(prompt).assertIsDisplayed()
 
         // The field owns the row's content width (200dp minus the FocusableRow
         // padding) instead of sharing it with a static label.
-        val field = robot.select(editableMatcher()).boundsInRoot()
+        val field = composeRule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
         assertTrue("URL field was only ${field.width} wide", field.width > 140.dp)
 
-        robot.select(editableMatcher()).enterText("https://xkcd.com/rss.xml")
+        composeRule.onNode(hasSetTextAction()).performTextInput("https://xkcd.com/rss.xml")
 
         // Typing replaces the prompt; it is not a permanent prefix beside the value.
-        robot.text(prompt).refutePresent()
-        robot.text("https://xkcd.com/rss.xml").requireDisplayed()
+        composeRule.onNodeWithText(prompt).assertDoesNotExist()
+        composeRule.onNodeWithText("https://xkcd.com/rss.xml").assertIsDisplayed()
     }
 
     private companion object {

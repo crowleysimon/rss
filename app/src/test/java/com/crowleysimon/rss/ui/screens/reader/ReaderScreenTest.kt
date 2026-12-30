@@ -1,5 +1,11 @@
 package com.crowleysimon.rss.ui.screens.reader
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.rss.R
 import com.crowleysimon.rss.data.ArticleFilter
 import com.crowleysimon.rss.testing.MainDispatcherRule
@@ -7,7 +13,6 @@ import com.crowleysimon.rss.testing.ScreenFixture
 import com.crowleysimon.rss.ui.theme.RssTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,22 +25,41 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class ReaderScreenTest {
-    private val fixture = ScreenFixture()
-
-    @get:Rule(order = 0)
-    val robot = readerScreenRobot(fixture)
-
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    @get:Rule
+    val composeRule = createComposeRule()
 
+    private val fixture = ScreenFixture()
 
     @After
     fun tearDown() {
         fixture.close()
     }
 
-
+    private fun show(
+        articleId: String,
+        onBack: () -> Unit = {},
+        onOpenActions: () -> Unit = {},
+        onNavigate: (String) -> Unit = {},
+    ) {
+        val viewModel = fixture.readerViewModel()
+        composeRule.setContent {
+            RssTheme {
+                ReaderScreen(
+                    articleId = articleId,
+                    filter = ArticleFilter.ALL,
+                    feedId = null,
+                    folderId = null,
+                    onBack = onBack,
+                    onOpenActions = onOpenActions,
+                    onNavigate = onNavigate,
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
 
     private suspend fun seed(
         id: String = "article-1",
@@ -51,93 +75,96 @@ class ReaderScreenTest {
     @Test
     fun `shows the article title and its body`() {
         val id = runBlocking { seed() }
-        robot.show(id)
+        show(id)
 
         // The whole point of the screen: the title and the words of the article.
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
-        robot.text("A story worth reading", substring = true).requireDisplayed()
-        robot.text(HEADING).requireDisplayed()
-        robot.text(PARAGRAPH).requireDisplayed()
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("A story worth reading", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(HEADING).assertIsDisplayed()
+        composeRule.onNodeWithText(PARAGRAPH).assertIsDisplayed()
     }
 
     @Test
     fun `renders bullets, quotes and headings in the body`() {
         val id = runBlocking { seed(html = RICH_BODY) }
-        robot.show(id)
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
 
-        robot.text(HEADING).requireDisplayed()
+        composeRule.onNodeWithText(HEADING).assertIsDisplayed()
         // A list item is drawn as the bullet glyph followed by the text, so match
         // the text alone.
-        robot.text(BULLET_ONE, substring = true).requireDisplayed()
-        robot.text(QUOTE, substring = true).requireDisplayed()
+        composeRule.onNodeWithText(BULLET_ONE, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(QUOTE, substring = true).assertIsDisplayed()
     }
 
     @Test
     fun `a starred article shows the star in the header and the hint offers unstar`() {
         val id = runBlocking { seed(starred = true) }
-        robot.show(id)
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
 
         // The star badge in the header is the only persistent "this is saved"
         // signal while reading.
-        robot.tag("starred-badge")
-            .requireDisplayed()
-            .requireContentDescription(fixture.str(R.string.cd_starred))
-        robot.text(fixture.str(R.string.actions_unstar)).requireDisplayed()
+        composeRule.onNodeWithTag("starred-badge")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(fixture.str(R.string.cd_starred))
+        composeRule.onNodeWithText(fixture.str(R.string.actions_unstar)).assertIsDisplayed()
     }
 
     @Test
     fun `an unstarred article shows no star and the hint offers star`() {
         val id = runBlocking { seed(starred = false) }
-        robot.show(id)
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
 
-        robot.tag("starred-badge").refutePresent()
-        robot.text(fixture.str(R.string.actions_star)).requireDisplayed()
-        robot.text(fixture.str(R.string.actions_unstar)).refutePresent()
+        composeRule.onNodeWithTag("starred-badge").assertDoesNotExist()
+        composeRule.onNodeWithText(fixture.str(R.string.actions_star)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.actions_unstar)).assertDoesNotExist()
     }
 
     @Test
     fun `the hint bar offers the actions and the neighbouring articles`() {
         val id = runBlocking { seed() }
-        robot.show(id)
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
 
-        robot.text(fixture.str(R.string.common_actions)).requireDisplayed()
-        robot.text(fixture.str(R.string.actions_star)).requireDisplayed()
-        robot.text(fixture.str(R.string.reader_hint_previous)).requireDisplayed()
-        robot.text(fixture.str(R.string.reader_hint_next)).requireDisplayed()
-        robot.text("Close").refutePresent()
+        composeRule.onNodeWithText(fixture.str(R.string.common_actions)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.actions_star)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_hint_previous)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_hint_next)).assertIsDisplayed()
+        composeRule.onNodeWithText("Close").assertDoesNotExist()
     }
 
     @Test
     fun `offers read aloud and stop for a readable article`() {
         val id = runBlocking { seed() }
-        robot.show(id)
-        robot.awaitAny(textMatcher(HEADING, substring = true), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(hasText(HEADING, substring = true), timeoutMillis = 5_000)
 
         // Speech controls sit above the body; without them the Call key would
         // silently do nothing.
-        robot.text(fixture.str(R.string.reader_speech_read_aloud)).requireDisplayed()
-        robot.text(fixture.str(R.string.reader_speech_stop)).requireDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_speech_read_aloud)).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_speech_stop)).assertIsDisplayed()
     }
 
     @Test
     fun `an article with no text says so instead of offering read aloud`() {
         val id = runBlocking { seed(html = "<div></div>${" ".repeat(600)}") }
-        robot.show(id)
-        robot.awaitAny(textMatcher(fixture.str(R.string.reader_speech_no_readable_text)), timeoutMillis = 5_000)
+        show(id)
+        composeRule.waitUntilAtLeastOneExists(
+            hasText(fixture.str(R.string.reader_speech_no_readable_text)),
+            timeoutMillis = 5_000,
+        )
 
-        robot.text(fixture.str(R.string.reader_speech_no_readable_text))
-            .requireDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_speech_no_readable_text))
+            .assertIsDisplayed()
     }
 
     @Test
     fun `a missing article falls back to the generic reader header`() {
-        robot.show("no-such-article")
+        show("no-such-article")
 
-        robot.text(fixture.str(R.string.reader_header_fallback)).requireDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.reader_header_fallback)).assertIsDisplayed()
     }
 
     private companion object {

@@ -1,7 +1,12 @@
 package com.crowleysimon.rss
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.core.net.toUri
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -15,7 +20,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import com.crowleysimon.rss.testing.robots.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +36,17 @@ class IncomingIntentFlowTest {
 
     @get:Rule(order = 1)
     @Suppress("DEPRECATION")
-    val robot = incomingIntentRobot()
+    val composeRule = AndroidComposeTestRule(
+        activityRule = ActivityScenarioRule<MainActivity>(
+            Intent(Intent.ACTION_VIEW, "feed://share.example/cold.xml".toUri()),
+        ),
+        activityProvider = { rule ->
+            var activity: MainActivity? = null
+            rule.scenario.onActivity { activity = it }
+            requireNotNull(activity)
+        },
+    )
+
     @Inject
     lateinit var repository: RssRepository
 
@@ -47,28 +61,31 @@ class IncomingIntentFlowTest {
 
     @Test
     fun coldLaunchFeedSchemeNormalizesToHttpsAndPreviewsWithoutSubscribing() {
-        robot.assertFeedPreview("https://share.example/cold.xml")
+        assertFeedPreview("https://share.example/cold.xml")
         assertNoFeedsSubscribed()
     }
 
     @Test
     fun warmFeedViewIntentsUpdateFeedPreview() {
-        robot.deliver(Intent(Intent.ACTION_VIEW, "feed:https://share.example/warm.xml".toUri()))
-        robot.assertFeedPreview("https://share.example/warm.xml")
+        deliverIntent(Intent(Intent.ACTION_VIEW, "feed:https://share.example/warm.xml".toUri()))
+        assertFeedPreview("https://share.example/warm.xml")
 
-        robot.deliver(
+        deliverIntent(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType("https://share.example/atom.xml".toUri(), "application/atom+xml"),
         )
-        robot.assertFeedPreview("https://share.example/atom.xml")
+        assertFeedPreview("https://share.example/atom.xml")
         assertNoFeedsSubscribed()
     }
 
     @Test
     fun warmCleartextFeedIntentShowsHttpsErrorWithoutSubscribing() {
-        robot.deliver(Intent(Intent.ACTION_VIEW, "feed:http://example.com/feed.xml".toUri()))
+        deliverIntent(Intent(Intent.ACTION_VIEW, "feed:http://example.com/feed.xml".toUri()))
 
-        robot.await(textMatcher("Share one HTTPS feed URL to add it."), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Share one HTTPS feed URL to add it."),
+            timeoutMillis = 5_000,
+        )
         assertNoFeedsSubscribed()
     }
 
@@ -86,16 +103,19 @@ class IncomingIntentFlowTest {
               </body>
             </opml>
         """.trimIndent()
-        shadowOf(robot.host.contentResolver)
+        shadowOf(composeRule.activity.contentResolver)
             .registerInputStream(uri, ByteArrayInputStream(opml.toByteArray()))
 
-        robot.deliver(
+        deliverIntent(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/octet-stream"),
         )
 
-        robot.await(textMatcher("More"), timeoutMillis = 5_000)
-        robot.await(textMatcher("2 imported, 0 skipped"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("2 imported, 0 skipped"),
+            timeoutMillis = 5_000,
+        )
         val feeds = runBlocking { repository.observeFeeds().first() }
         assertEquals(2, feeds.size)
         assertTrue(feeds.any { it.feedUrl == "https://example.com/rss.xml" })
@@ -104,7 +124,7 @@ class IncomingIntentFlowTest {
 
     @Test
     fun warmOpmlFileUriImportsFeedsAndShowsSummary() {
-        val file = File(robot.host.cacheDir, "subscriptions.opml")
+        val file = File(composeRule.activity.cacheDir, "subscriptions.opml")
         file.writeText(
             """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -116,10 +136,13 @@ class IncomingIntentFlowTest {
             """.trimIndent(),
         )
 
-        robot.deliver(Intent(Intent.ACTION_VIEW, file.toUri()))
+        deliverIntent(Intent(Intent.ACTION_VIEW, file.toUri()))
 
-        robot.await(textMatcher("More"), timeoutMillis = 5_000)
-        robot.await(textMatcher("1 imported, 0 skipped"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 imported, 0 skipped"),
+            timeoutMillis = 5_000,
+        )
         val feeds = runBlocking { repository.observeFeeds().first() }
         assertEquals(1, feeds.size)
         assertEquals("https://file.example/feed.xml", feeds.single().feedUrl)
@@ -127,19 +150,31 @@ class IncomingIntentFlowTest {
 
     @Test
     fun warmUnreadableOpmlUriShowsImportFailed() {
-        val missingFile = File(robot.host.cacheDir, "missing.opml")
+        val missingFile = File(composeRule.activity.cacheDir, "missing.opml")
         missingFile.delete()
 
-        robot.deliver(Intent(Intent.ACTION_VIEW, missingFile.toUri()))
+        deliverIntent(Intent(Intent.ACTION_VIEW, missingFile.toUri()))
 
-        robot.await(textMatcher("More"), timeoutMillis = 5_000)
-        robot.await(textMatcher("Import failed"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Import failed"), timeoutMillis = 5_000)
         assertNoFeedsSubscribed()
     }
 
+    private fun deliverIntent(intent: Intent) {
+        composeRule.runOnUiThread {
+            composeRule.activity.handleIncomingIntent(intent)
+        }
+    }
 
-
-
+    private fun assertFeedPreview(url: String) {
+        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(url), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(
+            hasText("Subscribe", substring = true),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText(url).assertIsDisplayed()
+    }
 
     private fun assertNoFeedsSubscribed() {
         runBlocking { assertTrue(repository.observeFeeds().first().isEmpty()) }
