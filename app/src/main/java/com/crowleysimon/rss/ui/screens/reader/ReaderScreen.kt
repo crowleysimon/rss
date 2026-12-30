@@ -338,7 +338,11 @@ private fun ReaderSpeechControls(
     }
     val unavailable = state is SpeechState.Unavailable
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
