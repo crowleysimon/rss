@@ -127,7 +127,7 @@ class OkLabelFlowTest {
         // star 1, share 2, browser 3, mark unread 4, offline 5, links 6.
         repeat(5) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Actions"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
@@ -172,8 +172,8 @@ class OkLabelFlowTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         // The reader is open when its neighbour hints appear; "Actions" alone is ambiguous
         // with the reader's own OK hint.
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
     }
 }

@@ -198,8 +198,8 @@ class SourceAndFolderFlowTest {
         openFeeds()
         assertEquals(
             "the first section listed should be the folder the user moved up",
-            "TECH",
-            firstSectionHeader("TECH", "NEWS"),
+            "Tech",
+            firstSectionHeader("Tech", "News"),
         )
     }
 
@@ -230,8 +230,8 @@ class SourceAndFolderFlowTest {
         openFeeds()
         // And it is the same name on the screen that groups feeds by it, which is the
         // only place a user ever reads a folder name back.
-        composeRule.onNodeWithText("WORLD").assertIsDisplayed()
-        composeRule.onNodeWithText("NEWS").assertDoesNotExist()
+        composeRule.onNodeWithText("World").assertIsDisplayed()
+        composeRule.onNodeWithText("News").assertDoesNotExist()
     }
 
     // --------------------------------------------------- subscription + prompt

@@ -221,12 +221,12 @@ class WrapMemoryHintFlowTest {
         composeRule.onNodeWithText("Folders").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
 
         composeRule.onNodeWithText("Search").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
 
         composeRule.onNodeWithText("Add feed").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
@@ -278,7 +278,7 @@ class WrapMemoryHintFlowTest {
 
         composeRule.onNodeWithText(ARTICLE_ONE).performClick()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
@@ -323,7 +323,7 @@ class WrapMemoryHintFlowTest {
         openTimeline()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {
@@ -336,7 +336,7 @@ class WrapMemoryHintFlowTest {
         openMore()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
     }
 

@@ -55,6 +55,11 @@ object Licenses {
             licence = "MIT",
         ),
         LicenseEntry(
+            groupPrefix = "org.rsms.inter",
+            name = "Inter typeface (bundled in family-ui)",
+            licence = "SIL OFL 1.1",
+        ),
+        LicenseEntry(
             groupPrefix = "org.robolectric",
             name = "Robolectric (test only)",
             licence = "MIT",

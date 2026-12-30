@@ -87,7 +87,7 @@ class ReaderAndMoreKeysFlowTest {
         // Search is pushed on top of the reader: one Back returns to the reader, not
         // the timeline.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
@@ -101,7 +101,7 @@ class ReaderAndMoreKeysFlowTest {
         // ArticleActions is pushed on top of the reader: * pops back to it (GL-8's
         // behaviour is what makes the popped-to screen assertable).
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* on ArticleActions")
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
@@ -122,23 +122,20 @@ class ReaderAndMoreKeysFlowTest {
         openAllFilter()
         openFirstRow(ARTICLE_ONE)
 
-        // Left walks towards older articles; two Lefts land on the oldest, where the
-        // Next hint is disabled. That pins where the walk ended.
-        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
+        // Left walks towards older articles; two Lefts land on the oldest (where Next is absent).
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TWO), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Previous") and isEnabled(), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_THREE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Previous").assertIsNotEnabled()
+        composeRule.onNodeWithText("Previous").assertDoesNotExist()
 
-        // One Back reaches the timeline. If the walk had pushed instead of replaced,
-        // this Back would land on article two's reader, where Previous is enabled and
-        // the filter bar is absent.
+        // One Back reaches the timeline.
         goBack()
         composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_THREE).assertIsDisplayed()
-        composeRule.onNodeWithText("Previous").assertDoesNotExist()
+        composeRule.onNodeWithText("Actions").assertDoesNotExist()
     }
 
     // --- helpers -------------------------------------------------------------------

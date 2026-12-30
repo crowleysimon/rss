@@ -27,10 +27,11 @@ import com.crowleysimon.rss.data.FolderEntity
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.components.SectionHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.rss.ui.nav.AppController
@@ -121,6 +122,7 @@ fun FeedsScreen(
         if (feeds.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.feeds_empty),
+                icon = FamilyIcons.Globe,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -149,12 +151,10 @@ fun FeedsScreen(
                 }
             }
         }
-        HintBar(
-            hints = listOf(
-                Hint(stringResource(R.string.common_call), stringResource(R.string.common_add_feed), onAddFeed),
-                Hint(stringResource(R.string.hintkey_star), stringResource(R.string.common_folders), onFolders),
-                Hint(stringResource(R.string.hintkey_pound), stringResource(R.string.common_search), onSearch),
-            ),
+        SoftkeyBar(
+            left = Softkey(stringResource(R.string.common_call), stringResource(R.string.common_add_feed), onAddFeed),
+            center = Softkey(stringResource(R.string.hintkey_star), stringResource(R.string.common_folders), onFolders),
+            right = Softkey(stringResource(R.string.hintkey_pound), stringResource(R.string.common_search), onSearch),
         )
     }
 }

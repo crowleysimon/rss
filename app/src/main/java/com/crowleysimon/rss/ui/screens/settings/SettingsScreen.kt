@@ -39,9 +39,9 @@ import com.crowleysimon.rss.settings.ReaderTextSize
 import com.crowleysimon.rss.settings.ThemeMode
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.rss.ui.resolve
@@ -273,12 +273,10 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
-        HintBar(
-            hints = listOfNotNull(
-                rows.getOrNull(selected)?.adjust?.let { adjust ->
-                    Hint("◀▶", stringResource(R.string.hint_adjust), onClick = { adjust(1) })
-                },
-            ),
+        SoftkeyBar(
+            center = rows.getOrNull(selected)?.adjust?.let { adjust ->
+                Softkey("◀▶", stringResource(R.string.hint_adjust), onClick = { adjust(1) })
+            },
         )
     }
 }

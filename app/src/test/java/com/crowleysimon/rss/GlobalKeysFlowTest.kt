@@ -95,7 +95,7 @@ class GlobalKeysFlowTest {
 
         // A push, not a replace: one Back returns to the Feeds screen.
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -107,7 +107,7 @@ class GlobalKeysFlowTest {
         composeRule.onNodeWithText(FOLDER, substring = true).assertIsDisplayed()
 
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -118,7 +118,7 @@ class GlobalKeysFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
 
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -276,7 +276,7 @@ class GlobalKeysFlowTest {
         awaitFocused(hasAnyDescendant(hasText("1 Add feed")))
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("1 $FEED"), timeoutMillis = 5_000)
     }
 

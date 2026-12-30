@@ -233,7 +233,7 @@ class KeyRepeatFlowTest {
         // Row 2 is Feeds. A held "2" must navigate, and only once.
         holdKey(KeyEvent.KEYCODE_2)
         composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("UNFILED", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Unfiled", substring = true).assertIsDisplayed()
 
         // Two activations would stack Feeds twice; one Back would still be in Feeds.
         goBack()
@@ -287,13 +287,13 @@ class KeyRepeatFlowTest {
         openReader()
 
         holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("1 Star").assertIsDisplayed()
 
         // On ArticleActions the * key pops. If OK had pushed twice, one pop would land
         // back on ArticleActions and the reader's "Previous" hint would not be back.
         dispatch(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
     }
 
@@ -637,13 +637,13 @@ class KeyRepeatFlowTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         // "Previous" is the reader's neighbour hint; the reader's own OK hint is "Actions".
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     private fun openArticleActions() {
         openReader()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
     }
 

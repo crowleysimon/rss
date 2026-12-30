@@ -330,8 +330,9 @@ class TimelineFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
 
-        // The State field owns focus on arrival, so Down · List is shown while obvious OK hints are omitted.
-        composeRule.onNodeWithText("List").assertIsDisplayed()
+        // The 3-zone SoftkeyBar shows Call/Refresh, */More, #/Search (omitting obvious OK/List hints).
+        composeRule.onNodeWithText("Refresh").assertIsDisplayed()
+        composeRule.onNodeWithText("More").assertIsDisplayed()
         composeRule.onNodeWithText("Filter").assertDoesNotExist()
         composeRule.onNodeWithText("Open").assertDoesNotExist()
 
@@ -340,22 +341,16 @@ class TimelineFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Down hands focus to the list, dropping the Down · List escape hint.
+        // Down hands focus to the list.
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Up returns to the Source field (restoring Down · List); Left crosses back to State.
+        // Up returns to the Source field; Left crosses back to State.
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitUntilExactlyOneExists(hasText("List"), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
         composeRule.onNodeWithText("RSS").assertIsDisplayed()
-
-        // Tapping the Down · List hint moves focus into the list.
-        composeRule.onNodeWithText("List").performClick()
-        composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
     }
 
     @Test

@@ -202,7 +202,7 @@ class ChromeContractFlowTest {
         assertHintBarPinned("More")
 
         openReader()
-        assertHintBarPinned("Previous")
+        assertHintBarPinned("Actions")
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
@@ -215,7 +215,7 @@ class ChromeContractFlowTest {
         composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
         pressDigit(Key.Two)
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         assertHintBarPinned("Search")
 
         // Wait for the list to finish its jump off the header; digit 1 activates the
@@ -225,7 +225,7 @@ class ChromeContractFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("1 Folder:", substring = true), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
         goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         goBack()
         composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
 
@@ -330,7 +330,7 @@ class ChromeContractFlowTest {
         openTimeline()
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {

@@ -40,9 +40,10 @@ import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.rss.ui.components.DpadTextField
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
@@ -293,40 +294,34 @@ fun FoldersScreen(
             if (folders.isEmpty()) {
                 EmptyState(
                     title = stringResource(R.string.folders_empty),
+                    icon = FamilyIcons.Folder,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        HintBar(
-            hints = when {
-                showDeleteConfirm -> emptyList()
-
-                nameFieldFocused -> listOf(
-                    // The IME owns OK/Call/* and Back while the field has focus, so only
-                    // promise the key that works from here: Down drops the IME and hands
-                    // the keypad to the list.
-                    Hint(
-                        stringResource(R.string.hintkey_down),
-                        stringResource(R.string.folders_hint_list),
-                        { listFocus.requestFocus() },
-                    ),
-                )
-
-                else -> listOf(
-                    Hint(
-                        stringResource(R.string.common_ok),
-                        stringResource(R.string.common_rename),
-                        { folders.getOrNull(selected)?.let(select) },
-                    ),
-                    Hint(stringResource(R.string.common_call), stringResource(R.string.folders_hint_add), { commit() }),
-                    Hint(
-                        stringResource(R.string.hintkey_star),
-                        stringResource(R.string.common_delete),
-                        askDelete,
-                    ),
-                )
-            },
-        )
+        when {
+            showDeleteConfirm -> SoftkeyBar()
+            nameFieldFocused -> SoftkeyBar(
+                right = Softkey(
+                    stringResource(R.string.hintkey_down),
+                    stringResource(R.string.folders_hint_list),
+                    { listFocus.requestFocus() },
+                ),
+            )
+            else -> SoftkeyBar(
+                left = Softkey(stringResource(R.string.common_call), stringResource(R.string.folders_hint_add), { commit() }),
+                center = Softkey(
+                    stringResource(R.string.hintkey_star),
+                    stringResource(R.string.common_delete),
+                    askDelete,
+                ),
+                right = Softkey(
+                    stringResource(R.string.common_ok),
+                    stringResource(R.string.common_rename),
+                    { folders.getOrNull(selected)?.let(select) },
+                ),
+            )
+        }
         if (showDeleteConfirm) {
             ConfirmDialog(
                 title = stringResource(

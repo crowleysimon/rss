@@ -73,14 +73,14 @@ class FeedsSectionsFlowTest {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("UNFILED").assertIsDisplayed()
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Unfiled").assertIsDisplayed()
 
         // Digit 1 must hit the first *feed*; the section header above it is not selectable,
         // and the auto-jump keeps the highlight off headers.
         composeRule.onRoot().performKeyInput { pressKey(Key.One) }
 
-        composeRule.waitUntilDoesNotExist(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("News"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
     }
 
@@ -102,9 +102,9 @@ class FeedsSectionsFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("NEWS")),
+            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("News")),
         )
 
         // Auto-selected entry 0 (Zebra, under NEWS); Down skips UNFILED to Alpha at index 3.
@@ -115,13 +115,13 @@ class FeedsSectionsFlowTest {
         // Return to Feeds: selection must still be Alpha (sections space), not clamped into
         // the feeds space onto Zebra.
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
         awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("NEWS")),
+            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("News")),
         )
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
-        composeRule.waitUntilDoesNotExist(hasText("UNFILED"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Unfiled"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
         composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
     }

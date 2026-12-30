@@ -42,8 +42,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.rss.R
@@ -240,7 +240,7 @@ fun FeedPreviewScreen(
                 )
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }
 

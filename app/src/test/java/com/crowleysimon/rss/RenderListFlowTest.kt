@@ -146,7 +146,7 @@ class RenderListFlowTest {
         awaitFocused(hasAnyDescendant(hasText(ARTICLE_CLAMP_TWO)))
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText(ARTICLE_CLAMP_TWO).assertIsDisplayed()
     }
 
@@ -292,7 +292,7 @@ class RenderListFlowTest {
         // Long is the oldest of the four, so it is the fourth row.
         repeat(4) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     private fun openMore() {

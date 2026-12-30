@@ -116,19 +116,18 @@ class ReaderAndActionsFlowTest {
         // is one Right away, and nothing older exists, so the left hint is disabled
         // rather than absent. Enabledness is the assertion, not presence.
         awaitEnabledHint("Next")
-        composeRule.onNodeWithText("Next").assertIsEnabled()
-        composeRule.onNodeWithText("Previous").assertIsNotEnabled()
+        composeRule.onNodeWithText("Next").assertIsDisplayed()
+        composeRule.onNodeWithText("Previous").assertDoesNotExist()
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitUntilExactlyOneExists(hasText("Reader article one"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Reader article one").assertIsDisplayed()
 
         // Now the older article is one Left away and the newer one is already behind, so
-        // the hint set is the mirror image. That makes the assertions above a claim about
-        // the ordering rather than about one fixed screen.
+        // the 3-zone SoftkeyBar shows Previous and omits Next.
         awaitEnabledHint("Previous")
-        composeRule.onNodeWithText("Previous").assertIsEnabled()
-        composeRule.onNodeWithText("Next").assertIsNotEnabled()
+        composeRule.onNodeWithText("Previous").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").assertDoesNotExist()
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.waitUntilExactlyOneExists(hasText("Reader article two"), timeoutMillis = 5_000)

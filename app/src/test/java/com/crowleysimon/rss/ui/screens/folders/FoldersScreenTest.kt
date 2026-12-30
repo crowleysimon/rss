@@ -188,7 +188,7 @@ class FoldersScreenTest {
         composeRule.onNodeWithText(numberedLabel(0, "News")).assertIsDisplayed()
         composeRule.onNodeWithText(numberedLabel(1, "Tech")).assertIsDisplayed()
         // ScreenHeader appends the count after two spaces.
-        composeRule.onNodeWithText("  2").assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
     }
 
     @Test

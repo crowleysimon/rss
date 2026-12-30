@@ -19,8 +19,8 @@ import androidx.compose.ui.res.stringResource
 import com.crowleysimon.rss.R
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.rss.ui.screens.timeline.SourceFilter
 import com.crowleysimon.rss.ui.screens.timeline.TimelineViewModel
 
@@ -103,6 +103,6 @@ fun SourcePickerScreen(
                 )
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }

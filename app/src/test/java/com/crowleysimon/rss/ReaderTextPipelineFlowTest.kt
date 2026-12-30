@@ -454,7 +454,7 @@ class ReaderTextPipelineFlowTest {
 
     private fun openActions() {
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
     }
 

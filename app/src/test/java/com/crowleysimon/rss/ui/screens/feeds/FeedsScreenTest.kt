@@ -93,8 +93,8 @@ class FeedsScreenTest {
         // The folder headers are the grouping a user navigates by, and the
         // numbering runs over feeds only, not over headers. SectionHeader
         // uppercases, so match the shouted form.
-        composeRule.onNodeWithText("NEWS").assertIsDisplayed()
-        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled).uppercase()).assertIsDisplayed()
+        composeRule.onNodeWithText("News").assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled)).assertIsDisplayed()
         composeRule.onNodeWithText(numberedLabel(0, "Alpha")).assertIsDisplayed()
         composeRule.onNodeWithText(numberedLabel(1, "Zeta")).assertIsDisplayed()
     }
@@ -110,7 +110,7 @@ class FeedsScreenTest {
 
         // The section header already names the folder, so the row must not
         // repeat it and only one node should carry "News" at any casing.
-        composeRule.onNodeWithText("NEWS").assertIsDisplayed()
+        composeRule.onNodeWithText("News").assertIsDisplayed()
         composeRule.onNodeWithText(numberedLabel(0, "Alpha"))
             .assert(!hasText("News", ignoreCase = true))
         composeRule.onAllNodesWithText("News", ignoreCase = true).assertCountEquals(1)
@@ -124,7 +124,7 @@ class FeedsScreenTest {
 
         // The uppercase section header is the only place the grouping belongs;
         // the row must not spend its secondary line repeating it.
-        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled).uppercase()).assertIsDisplayed()
+        composeRule.onNodeWithText(fixture.str(R.string.feeds_unfiled)).assertIsDisplayed()
         composeRule.onNodeWithText(numberedLabel(0, "Loose Feed"))
             .assert(!hasText(fixture.str(R.string.feeds_unfiled), ignoreCase = true))
         composeRule.onAllNodesWithText(fixture.str(R.string.feeds_unfiled), ignoreCase = true)
@@ -195,7 +195,7 @@ class FeedsScreenTest {
         // spaces. Matching that exact form is what distinguishes the header
         // count from the "2" that prefixes the second feed's row. The count
         // comes from a plural string resource, not a raw number.
-        composeRule.onNodeWithText("  2 feeds").assertIsDisplayed()
+        composeRule.onNodeWithText("2 feeds").assertIsDisplayed()
     }
 
     @Test

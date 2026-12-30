@@ -24,9 +24,9 @@ import androidx.compose.ui.res.stringResource
 import com.crowleysimon.rss.R
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.rss.ui.resolve
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.rss.ui.nav.PendingOpmlImport
@@ -131,6 +131,6 @@ fun MoreScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }
