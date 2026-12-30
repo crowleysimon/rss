@@ -1,24 +1,14 @@
 package com.crowleysimon.rss
 
 import android.content.Intent
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.network.FeedSearchResult
 import com.crowleysimon.rss.testing.FakeFeedSearchClient
 import com.crowleysimon.rss.testing.TestFeedNetwork
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -36,10 +26,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
- * End-to-end flows for Add feed and Feed preview beyond the happy-path subscription:
- * search error recovery via the Retry row, empty-result handling and draft reset on Back,
- * unreachable URL discovery reporting, already-subscribed result shortcuts, and Feed preview's
- * website/share/live-Open-feed actions.
+ * End-to-end flows for Add feed and Feed preview beyond the happy-path subscription.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -49,7 +36,7 @@ class AddFeedAndPreviewFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -75,14 +62,13 @@ class AddFeedAndPreviewFlowTest {
     fun searchFailureShowsRetryRowAndConfirmingRetryRecoversWithResults() {
         searchClient.error = IOException("network offline")
         openAddFeed()
-        submitQuery("rust")
+        app.addFeed.submitQuery("rust")
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("Search unavailable · OK to retry", substring = true),
             timeoutMillis = 5_000,
         )
 
-        // Network recovers; pressing OK on the focused Retry row re-runs the same query.
         searchClient.error = null
         searchClient.results = listOf(
             FeedSearchResult(
@@ -94,9 +80,9 @@ class AddFeedAndPreviewFlowTest {
                 subscribers = 80_000,
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.addFeed.openSelectedResult()
 
-        composeRule.waitUntilExactlyOneExists(hasText("This Week in Rust", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("This Week in Rust", substring = true), timeoutMillis = 5_000)
         assertEquals(listOf("rust", "rust"), searchClient.queries)
     }
 
@@ -104,31 +90,28 @@ class AddFeedAndPreviewFlowTest {
     fun noMatchesShowsEmptyStateAndBackResetsAddFeedDraftForNextVisit() {
         searchClient.results = emptyList()
         openAddFeed()
-        submitQuery("nonexistent")
+        app.addFeed.submitQuery("nonexistent")
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("No feeds found for nonexistent"),
             timeoutMillis = 5_000,
         )
 
-        // Leaving AddFeed via Back triggers navigator.onPop -> addFeedViewModel.reset().
-        pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
 
-        // Re-entering AddFeed starts with a clean empty field and no stale empty-state message.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("No feeds found for nonexistent").assertDoesNotExist()
+        app.more.openAddFeed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("No feeds found for nonexistent").assertDoesNotExist()
     }
 
     @Test
     fun unreachableUrlShowsFetchErrorWithoutFallingBackToNoResults() {
         openAddFeed()
-        // Default FakeFeedFetcher answers 304 so discovery returns null.
-        submitQuery("https://unreachable.example/feed.xml")
+        app.addFeed.submitQuery("https://unreachable.example/feed.xml")
 
-        composeRule.waitUntilExactlyOneExists(hasText("Could not load feed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("No feeds found", substring = true).assertDoesNotExist()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Could not load feed"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("No feeds found", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -143,7 +126,6 @@ class AddFeedAndPreviewFlowTest {
                 folderId = null,
             )
         }
-        // Trailing slash exercises FeedUrl.normalize matching between provider and Room.
         searchClient.results = listOf(
             FeedSearchResult(
                 feedUrl = "https://already.example/rss/",
@@ -156,14 +138,13 @@ class AddFeedAndPreviewFlowTest {
         )
 
         openAddFeed()
-        submitQuery("already")
-        composeRule.waitUntilExactlyOneExists(hasText("Subscribed"), timeoutMillis = 5_000)
+        app.addFeed.submitQuery("already")
+        app.composeRule.waitUntilExactlyOneExists(hasText("Subscribed"), timeoutMillis = 5_000)
 
-        // Confirming a subscribed result skips FeedPreview and opens FeedDetail directly.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Name: Already Here", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Feed preview").assertDoesNotExist()
+        app.addFeed.openSelectedResult()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
+        app.feeds.awaitDetailShown("Already Here")
+        app.composeRule.onNodeWithText("Feed preview").assertDoesNotExist()
     }
 
     @Test
@@ -180,25 +161,24 @@ class AddFeedAndPreviewFlowTest {
         )
 
         openAddFeed()
-        submitQuery("dispatch")
-        composeRule.waitUntilExactlyOneExists(hasText("Site Dispatch", substring = true), timeoutMillis = 5_000)
+        app.addFeed.submitQuery("dispatch")
+        app.composeRule.waitUntilExactlyOneExists(hasText("Site Dispatch", substring = true), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("Add feed"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        app.addFeed.openSelectedResult()
+        app.addFeed.awaitPreviewShown()
+        app.addFeed.awaitPreviewAction("1 Subscribe")
 
-        val shadow = Shadows.shadowOf(composeRule.activity)
+        val shadow = Shadows.shadowOf(app.activity)
         // Row 2: Open website -> ACTION_VIEW for website URL.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivity() != null }
+        app.addFeed.pressPreviewRow(2)
+        app.await { shadow.peekNextStartedActivity() != null }
         val viewIntent = shadow.nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, viewIntent.action)
         assertEquals("https://site.example", viewIntent.dataString)
 
         // Row 3: Share feed -> ACTION_CHOOSER carrying feedUrl.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Three) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { shadow.peekNextStartedActivity() != null }
+        app.addFeed.pressPreviewRow(3)
+        app.await { shadow.peekNextStartedActivity() != null }
         val chooserIntent = shadow.nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, chooserIntent.action)
         val innerSend = chooserIntent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
@@ -216,30 +196,17 @@ class AddFeedAndPreviewFlowTest {
                 folderId = null,
             )
         }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Open feed"), timeoutMillis = 5_000)
+        app.addFeed.awaitPreviewAction("1 Open feed")
 
         // Pressing 1 replaces FeedPreview with FeedDetail, so Back returns to AddFeed.
-        composeRule.onRoot().performKeyInput { pressKey(Key.One) }
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
+        app.addFeed.pressPreviewRow(1)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
     }
 
     private fun openAddFeed() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
-    }
-
-    private fun submitQuery(text: String) {
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-    }
-
-    private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        app.timeline.awaitLoaded()
+        app.timeline.openMore().openAddFeed()
     }
 }

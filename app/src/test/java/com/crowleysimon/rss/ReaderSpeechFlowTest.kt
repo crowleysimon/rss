@@ -9,11 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
@@ -21,6 +17,7 @@ import com.crowleysimon.rss.reader.ArticleSpeakerFactory
 import com.crowleysimon.rss.reader.SpeechState
 import com.crowleysimon.rss.reader.SpeechUnavailableReason
 import com.crowleysimon.rss.testing.FakeArticleSpeakerFactory
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -43,7 +40,7 @@ class ReaderSpeechFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -96,93 +93,90 @@ class ReaderSpeechFlowTest {
     fun readerSpeechControlsAreDpadOperableAndStopOnCommand() {
         openReader()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithText("Stop").assertIsNotEnabled()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.composeRule.onNodeWithText("Stop").assertIsNotEnabled()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
         assertTrue(fakeSpeakers.speakers.single().playedTexts.single().startsWith("$ARTICLE_TITLE\n"))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Paused"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Paused").assertIsDisplayed()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Paused"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Paused").assertIsDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        // Stopping clamps the selection back to the Read aloud chip.
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
     }
 
     @Test
     fun stoppingSpeechClampsSelectionToReadAloudAndRightCannotStopAgain() {
         openReader()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onNodeWithText("Stop").assertIsSelected()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Stop") and isNotSelected(), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.composeRule.onNodeWithText("Stop").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Stop") and isNotSelected(), timeoutMillis = 5_000)
 
         val speaker = fakeSpeakers.speakers.single()
         assertEquals(1, speaker.stopCalls)
-        composeRule.onNode(hasText("Stop") and isNotEnabled()).assertIsNotEnabled()
-        composeRule.onNodeWithText("Read aloud").assertIsSelected()
-        composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
 
-        // Right skips the disabled Stop chip, so OK reads aloud again instead of stopping.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionRight)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
         assertEquals(1, speaker.stopCalls)
-        // Had Right parked the hidden selection on Stop, restarting would select it immediately.
-        composeRule.onNodeWithText("Pause").assertIsSelected()
-        composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
+        app.composeRule.onNodeWithText("Pause").assertIsSelected()
+        app.composeRule.onNode(hasText("Stop") and isNotSelected()).assertIsNotSelected()
     }
 
     @Test
     fun readerSpeechRowShowsSpeechHintsAndRestoresArticleHintsOnDown() {
         openReader()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitUntilExactlyOneExists(hasText("Select"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Select").assertIsDisplayed()
-        composeRule.onNodeWithText("Body").assertIsDisplayed()
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
-        composeRule.onNodeWithText("OK").assertDoesNotExist()
-        composeRule.onNodeWithText("Actions").assertDoesNotExist()
-        composeRule.onNodeWithText("Call").assertDoesNotExist()
-        composeRule.onNodeWithText("Previous").assertDoesNotExist()
-        composeRule.onNodeWithText("Next").assertDoesNotExist()
-        composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        app.pressKey(Key.DirectionUp)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Select"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Select").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Body").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Close").assertDoesNotExist()
+        app.composeRule.onNodeWithText("OK").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Actions").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Call").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Next").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Pause").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Pause").assertIsSelected()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onNodeWithText("Stop").assertIsSelected()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Read aloud").assertIsSelected()
+        app.pressKey(Key.DirectionRight)
+        app.composeRule.onNodeWithText("Stop").assertIsSelected()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud") and isSelected(), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Read aloud").assertIsSelected()
         assertEquals(1, fakeSpeakers.speakers.single().stopCalls)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Actions").assertIsDisplayed()
-        composeRule.onNodeWithText("Select").assertDoesNotExist()
-        composeRule.onNodeWithText("Body").assertDoesNotExist()
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
-        composeRule.onNodeWithText("Previous").assertIsDisplayed()
-        composeRule.onNodeWithText("Next").assertIsDisplayed()
+        app.pressKey(Key.DirectionDown)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Actions").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Select").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Body").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Close").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Previous").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Next").assertIsDisplayed()
     }
 
     @Test
@@ -194,87 +188,84 @@ class ReaderSpeechFlowTest {
         }
         openReader()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        app.pressKey(Key.DirectionUp)
 
-        composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
-        composeRule.onNodeWithText("No readable text").assertIsDisplayed()
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("No readable text").assertIsDisplayed()
         assertTrue(fakeSpeakers.speakers.isEmpty())
     }
 
     @Test
     fun networkRequiredVoiceShowsOfflineVoiceGuidance() {
         openReader()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
         fakeSpeakers.speakers.single().setState(
             SpeechState.Unavailable(SpeechUnavailableReason.NETWORK_REQUIRED_VOICE),
         )
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("Select an offline text-to-speech voice in Android settings, then reopen this article."),
             timeoutMillis = 5_000,
         )
-        composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
     }
 
     @Test
     fun initializingSpeechDisablesControlsAndShowsStatus() {
         openReader()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
         fakeSpeakers.speakers.single().setState(SpeechState.Initializing)
 
-        composeRule.waitUntilAtLeastOneExists(
+        app.composeRule.waitUntilAtLeastOneExists(
             hasText("Preparing speech…") and isNotEnabled(),
             timeoutMillis = 5_000,
         )
-        composeRule.onNode(hasText("Preparing speech…") and isNotEnabled()).assertIsNotEnabled()
-        composeRule.onNodeWithText("Stop").assertIsNotEnabled()
+        app.composeRule.onNode(hasText("Preparing speech…") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Stop").assertIsNotEnabled()
     }
 
     @Test
     fun initializationFailureShowsTextToSpeechSettingsGuidance() {
         openReader()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 15_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 15_000)
 
         fakeSpeakers.speakers.single().setState(
             SpeechState.Unavailable(SpeechUnavailableReason.ENGINE_INITIALIZATION_FAILED),
         )
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("Text-to-speech is unavailable. Check Android text-to-speech settings."),
             timeoutMillis = 15_000,
         )
-        composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
+        app.composeRule.onNode(hasText("Read aloud") and isNotEnabled()).assertIsNotEnabled()
     }
 
     @Test
     fun speechResourcesAreReleasedWhenLeavingTheReader() {
         openReader()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Speaking…"), timeoutMillis = 5_000)
 
-        composeRule.activityRule.scenario.onActivity { activity ->
-            activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.timeline.awaitHeader()
 
         assertEquals(1, fakeSpeakers.speakers.single().releaseCalls)
     }
 
     private fun openReader() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(ARTICLE_TITLE)
     }
 
     private companion object {

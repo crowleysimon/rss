@@ -1,34 +1,22 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +38,7 @@ class WrapMemoryHintFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -85,12 +73,8 @@ class WrapMemoryHintFlowTest {
                 folderId = null,
             )
             val now = clock.millis()
-            repository.upsertArticle(
-                article("wrap-one", zebra, ARTICLE_ONE, now),
-            )
-            repository.upsertArticle(
-                article("wrap-two", zebra, ARTICLE_TWO, now - 3_600_000L),
-            )
+            repository.upsertArticle(article("wrap-one", zebra, ARTICLE_ONE, now))
+            repository.upsertArticle(article("wrap-two", zebra, ARTICLE_TWO, now - 3_600_000L))
         }
     }
 
@@ -101,30 +85,34 @@ class WrapMemoryHintFlowTest {
         openMore()
 
         // Up from row 1 wraps to the last row (Settings).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionUp)
+        app.pressKey(Key.DirectionCenter)
+        app.settings.awaitShown()
 
         // Back on More the cursor is on the last row; Down wraps to the first (Add feed).
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("1 Add feed")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.more.awaitRowFocused("1 Add feed")
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
+        app.addFeed.awaitShown()
     }
 
     @Test
     fun feedsWrapFromTheLastFeedToTheFirst() {
         openFeeds()
+        // The leading folder header is not selectable. Wait for Zebra's selected-row
+        // semantics as well as list focus before exercising the original two-step wrap.
+        app.feeds.awaitFeedFocused("1 $FEED_ZEBRA")
+        app.feeds.awaitSelectedFeed("1 $FEED_ZEBRA")
 
         // Entries are Zebra (News) then Beta (Unfiled). Down twice wraps back to Zebra.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder:", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
+        app.feeds.awaitDetailShown()
+        app.composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
     }
 
     @Test
@@ -132,11 +120,11 @@ class WrapMemoryHintFlowTest {
         openFolders()
 
         // Two folders: Down to Alpha, Down wraps back to News.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionDown)
+        app.pressKey(Key.DirectionCenter)
 
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NEWS)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_NEWS)
     }
 
     // --- CT-6: focus memory --------------------------------------------------------
@@ -145,38 +133,36 @@ class WrapMemoryHintFlowTest {
     fun settingsRestoresTheFocusedRowAcrossARevisit() {
         openSettings()
         // Wi-Fi only is row 4.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        app.pressKeys(Key.DirectionDown, 3)
 
         // Settings was the cursor on More; OK re-enters it.
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.pressKey(Key.DirectionCenter)
+        app.settings.awaitShown()
 
         // Pressing OK immediately toggles Wi-Fi only (row 4), proving focus memory survived.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("4 Wi-Fi only: On"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Theme: System").assertIsDisplayed()
+        app.settings.cycleCurrentRowUntil("4 Wi-Fi only: On")
+        app.composeRule.onNodeWithText("1 Theme: System").assertIsDisplayed()
     }
 
     @Test
     fun foldersRestoreTheSelectedFolderAcrossARevisit() {
         openFolders()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitFocused(hasAnyDescendant(hasText("2 $FOLDER_ALPHA")))
+        app.pressKey(Key.DirectionDown)
+        app.feeds.awaitFolderListFocused("2 $FOLDER_ALPHA")
 
         // Folders was the cursor on More; OK re-enters it with the cursor on Alpha.
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
+        app.pressKey(Key.DirectionCenter)
+        app.feeds.awaitFoldersShown(FOLDER_NEWS)
 
         // Reopening restores the list focus with the row, so OK acts on Alpha without
         // a Down detour through the empty name field.
-        awaitFocused(hasAnyDescendant(hasText("2 $FOLDER_ALPHA")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_ALPHA)
+        app.feeds.awaitFolderListFocused("2 $FOLDER_ALPHA")
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.onNode(hasSetTextAction()).assertTextEquals(FOLDER_ALPHA)
     }
 
     // --- CT-7: hint taps -----------------------------------------------------------
@@ -185,14 +171,14 @@ class WrapMemoryHintFlowTest {
     fun timelineMoreAndSearchHintTapsRunTheirScreens() {
         openTimeline()
 
-        composeRule.onNodeWithText("More").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        goBack()
+        app.timeline.tapMoreHint()
+        app.more.awaitShown()
+        app.goBack()
         openTimeline()
 
-        composeRule.onNodeWithText("Search").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
-        goBack()
+        app.timeline.tapSearchHint()
+        app.search.awaitShown()
+        app.goBack()
         openTimeline()
     }
 
@@ -200,56 +186,52 @@ class WrapMemoryHintFlowTest {
     fun theReaderActionsHintTapOpensTheActions() {
         openReader()
 
-        composeRule.onNodeWithText("Actions").performClick()
-
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        app.reader.openActionsByTap()
     }
 
     @Test
     fun tappingASettingsRowCyclesTheTheme() {
         openSettings()
 
-        composeRule.onNodeWithText("1 Theme: System").performClick()
+        app.settings.tapRow("1 Theme: System")
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme: Light"), timeoutMillis = 5_000)
+        app.settings.awaitRow("1 Theme: Light")
     }
 
     @Test
     fun theFeedsHintTapsOpenTheirScreens() {
         openFeeds()
 
-        composeRule.onNodeWithText("Folders").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        app.feeds.openFoldersHint()
+        app.feeds.awaitFoldersShown()
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
 
-        composeRule.onNodeWithText("Search").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
+        app.feeds.openSearchHint()
+        app.search.awaitShown()
+        app.goBack()
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
 
-        composeRule.onNodeWithText("Add feed").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        app.feeds.openAddFeedHint()
+        app.addFeed.awaitShown()
     }
 
     @Test
     fun backFromMoreAndSearchReturnsToTheTimeline() {
         openMore()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        goBack()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
         openTimeline()
 
         // Search is opened from the timeline here, so Back returns to the timeline
         // rather than to More (which is where More's own `#` would stack it).
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        app.timeline.openSearch()
         // Tapping the Results hint drops focus out of the query field onto the empty results list.
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        awaitFocused(hasSetTextAction())
-        composeRule.onNodeWithText("Results").performClick()
-        awaitNoFieldFocus()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        goBack()
+        app.search.focusQueryField()
+        app.search.tapResultsHint()
+        app.search.awaitFieldUnfocused()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.goBack()
         openTimeline()
     }
 
@@ -261,13 +243,14 @@ class WrapMemoryHintFlowTest {
         // so the Feeds screen opens onto its own empty state.
         openMore()
         runBlocking { repository.activeFeeds().forEach { repository.deleteFeed(it.id) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.more.openFeeds()
 
-        composeRule.waitUntilExactlyOneExists(hasText("No feeds yet"), timeoutMillis = 5_000)
+        app.composeRule.waitUntil(timeoutMillis = 5_000) {
+            app.composeRule.onAllNodes(hasText("No feeds yet")).fetchSemanticsNodes().size == 1
+        }
         // No auto-navigation: still on Feeds with its own hint bar.
-        composeRule.onNodeWithText("Add feed").assertIsDisplayed()
-        composeRule.onNodeWithText("No feeds yet").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Add feed").assertIsDisplayed()
+        app.composeRule.onNodeWithText("No feeds yet").assertIsDisplayed()
     }
 
     // --- CT-12: touch parity -------------------------------------------------------
@@ -276,95 +259,53 @@ class WrapMemoryHintFlowTest {
     fun tappingATimelineArticleOpensTheSameReaderTheOkKeyDoes() {
         openTimeline()
 
-        composeRule.onNodeWithText(ARTICLE_ONE).performClick()
+        app.timeline.openArticleByTap(ARTICLE_ONE)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
+        app.reader.awaitShown()
+        app.composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
     @Test
     fun tappingAFeedRowOpensFeedDetail() {
         openFeeds()
 
-        composeRule.onNodeWithText("1 $FEED_ZEBRA").performClick()
+        app.feeds.openFeedByTap("1 $FEED_ZEBRA")
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder:", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
+        app.feeds.awaitDetailShown()
+        app.composeRule.onNodeWithText(FEED_ZEBRA).assertIsDisplayed()
     }
 
     // --- helpers -------------------------------------------------------------------
 
-    private val focusedNodes = SemanticsMatcher("focused nodes") {
-        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
-    private fun awaitNoFieldFocus() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(hasSetTextAction())).fetchSemanticsNodes().isEmpty()
-        }
-    }
-
-    private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-    }
-
     private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_ONE), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle(ARTICLE_ONE)
     }
 
     private fun openReader() {
         openTimeline()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = 5_000)
+        app.timeline.openFirstArticle()
+        app.reader.awaitShown()
     }
 
     private fun openMore() {
         openTimeline()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.openMore()
     }
 
     private fun openFeeds() {
         openMore()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("NEWS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED_ZEBRA"), timeoutMillis = 5_000)
+        app.more.openFeeds(sectionHeader = "NEWS", feedTitle = FEED_ZEBRA)
     }
 
     private fun openFolders() {
         openMore()
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FOLDER_NEWS"), timeoutMillis = 5_000)
-
-        val lists = composeRule.onAllNodes(
-            SemanticsMatcher("focusable list") { n ->
-                n.config.contains(SemanticsActions.RequestFocus) &&
-                    !n.config.contains(SemanticsProperties.Text) &&
-                    !n.config.contains(SemanticsActions.OnClick)
-            }.and(hasAnyDescendant(hasText(FOLDER_NEWS, substring = true))),
-            useUnmergedTree = true,
-        )
-        assertEquals(1, lists.fetchSemanticsNodes().size)
-        lists[0].performSemanticsAction(SemanticsActions.RequestFocus)
-        awaitFocused(hasAnyDescendant(hasText(FOLDER_NEWS, substring = true)))
+        app.more.openFolders(firstFolderName = FOLDER_NEWS, focusList = true)
     }
 
     private fun openSettings() {
         openMore()
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.more.openSettings()
     }
 
     private fun article(id: String, feedId: String, title: String, publishedAt: Long) =
