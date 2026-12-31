@@ -371,7 +371,7 @@ class ReaderTextPipelineFlowTest {
 
     private fun openActions() {
         app.pressKey(Key.DirectionCenter)
-        app.composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         app.reader.awaitActionLabel("1 Star")
     }
 

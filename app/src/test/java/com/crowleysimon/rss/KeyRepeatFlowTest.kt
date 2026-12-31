@@ -182,7 +182,7 @@ class KeyRepeatFlowTest {
         openMore()
         app.holdKey(KeyEvent.KEYCODE_2)
         app.composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
-        app.composeRule.onNodeWithText("UNFILED", substring = true).assertIsDisplayed()
+        app.composeRule.onNodeWithText("Unfiled", substring = true).assertIsDisplayed()
 
         app.goBack()
         app.more.awaitShown()
@@ -222,7 +222,7 @@ class KeyRepeatFlowTest {
         openReader()
 
         app.holdKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        app.composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText("1 Star").assertIsDisplayed()
 
         app.dispatchKey(KeyEvent.KEYCODE_STAR)
@@ -407,7 +407,7 @@ class KeyRepeatFlowTest {
     private fun openArticleActions() {
         openReader()
         app.pressKey(Key.DirectionCenter)
-        app.composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         app.reader.awaitActionLabel("1 Star")
     }
 

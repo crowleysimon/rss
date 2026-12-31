@@ -12,7 +12,7 @@ import com.crowleysimon.rss.testing.robots.RssAppRobot.Companion.DEFAULT_TIMEOUT
 @OptIn(ExperimentalTestApi::class)
 class ReaderRobot(private val app: RssAppRobot) {
     fun awaitShown(timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS) {
-        app.composeRule.waitUntilExactlyOneExists(hasText("Previous"), timeoutMillis = timeoutMillis)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = timeoutMillis)
     }
 
     fun awaitArticle(title: String, timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS) {

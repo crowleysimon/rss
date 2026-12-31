@@ -104,19 +104,19 @@ class ReaderAndMoreKeysFlowTest {
     fun readerNeighbourWalksReplaceTheTopEntryInsteadOfGrowingTheStack() {
         openReader(ARTICLE_ONE)
 
-        app.reader.awaitEnabledHint("Previous")
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         app.reader.previousArticle()
         app.reader.awaitArticle(ARTICLE_TWO)
-        app.reader.awaitEnabledHint("Previous")
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
         app.reader.previousArticle()
         app.reader.awaitArticle(ARTICLE_THREE)
-        app.composeRule.onNodeWithText("Previous").assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
 
         // One Back reaches the timeline (walk replaced rather than pushed).
         app.goBack()
         app.composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText(ARTICLE_THREE).assertIsDisplayed()
-        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Actions").assertDoesNotExist()
     }
 
     private fun openReader(title: String) {

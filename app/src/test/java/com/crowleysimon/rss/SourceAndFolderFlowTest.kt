@@ -160,8 +160,8 @@ class SourceAndFolderFlowTest {
         openFeeds()
         assertEquals(
             "the first section listed should be the folder the user moved up",
-            "TECH",
-            firstSectionHeader("TECH", "NEWS"),
+            "Tech",
+            firstSectionHeader("Tech", "News"),
         )
     }
 
@@ -182,8 +182,8 @@ class SourceAndFolderFlowTest {
         )
 
         openFeeds()
-        app.composeRule.onNodeWithText("WORLD").assertIsDisplayed()
-        app.composeRule.onNodeWithText("NEWS").assertDoesNotExist()
+        app.composeRule.onNodeWithText("World").assertIsDisplayed()
+        app.composeRule.onNodeWithText("News").assertDoesNotExist()
     }
 
     // --------------------------------------------------- subscription + prompt

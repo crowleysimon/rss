@@ -312,7 +312,8 @@ class TimelineFlowTest {
         app.timeline.awaitLoaded()
 
         // The State field owns focus on arrival, so Down · List is shown while obvious OK hints are omitted.
-        app.composeRule.onNodeWithText("List").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Refresh").assertIsDisplayed()
+        app.composeRule.onNodeWithText("More").assertIsDisplayed()
         app.composeRule.onNodeWithText("Filter").assertDoesNotExist()
         app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
@@ -320,22 +321,16 @@ class TimelineFlowTest {
         app.timeline.openAllFilter()
         app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Down hands focus to the list, dropping the Down · List escape hint.
+        // Down hands focus to the list.
         app.timeline.focusList()
-        app.composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Up returns to the Source field (restoring Down · List); Left crosses back to State.
+        // Up returns to the Source field; Left crosses back to State.
         app.timeline.returnToFilterBar()
-        app.composeRule.waitUntilExactlyOneExists(hasText("List"), timeoutMillis = 5_000)
         app.pressKey(Key.DirectionLeft)
         app.timeline.cycleStateFilter()
         app.composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
-
-        // Tapping the Down · List hint moves focus into the list.
-        app.timeline.tapListHint()
-        app.composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
     }
 
     @Test
