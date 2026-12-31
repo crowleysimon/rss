@@ -1,15 +1,9 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -28,7 +22,7 @@ class NumberShortcutsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Before
     fun setUp() {
@@ -37,13 +31,12 @@ class NumberShortcutsFlowTest {
 
     @Test
     fun numberKeyRunsTheNumberedRow() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
+        app.pressDigit(2)
 
-        composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Feeds").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Feeds").assertIsDisplayed()
     }
 }

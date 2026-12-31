@@ -3,17 +3,12 @@ package com.crowleysimon.rss
 import android.app.Activity
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.core.net.toUri
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.assertConsumed
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -47,7 +42,7 @@ class OpmlExportImportFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -84,18 +79,16 @@ class OpmlExportImportFlowTest {
         }
 
         openMore()
-        val shadowActivity = Shadows.shadowOf(composeRule.activity)
-        val shadowResolver = Shadows.shadowOf(composeRule.activity.contentResolver)
+        val shadowActivity = Shadows.shadowOf(app.activity)
+        val shadowResolver = Shadows.shadowOf(app.activity.contentResolver)
 
         // Row 6 on More is Export OPML.
         val exportUri = "content://com.crowleysimon.rss.test/export.opml".toUri()
         val exportedBytes = ByteArrayOutputStream()
         shadowResolver.registerOutputStream(exportUri, exportedBytes)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadowActivity.peekNextStartedActivityForResult() != null
-        }
+        app.pressDigit(6)
+        app.await { shadowActivity.peekNextStartedActivityForResult() != null }
         val exportRequest = shadowActivity.getNextStartedActivityForResult()!!
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, exportRequest.intent.action)
         shadowActivity.receiveResult(
@@ -104,7 +97,7 @@ class OpmlExportImportFlowTest {
             Intent().setData(exportUri),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("Exported subscriptions"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Exported subscriptions"), timeoutMillis = 5_000)
         val xml = exportedBytes.toString(Charsets.UTF_8.name())
         assertTrue("exported OPML must include folder", xml.contains("Tech"))
         assertTrue("exported OPML must include filed feed", xml.contains("https://tech.example/rss.xml"))
@@ -115,10 +108,8 @@ class OpmlExportImportFlowTest {
         val importUri = "content://com.crowleysimon.rss.test/reimport.opml".toUri()
         shadowResolver.registerInputStream(importUri, ByteArrayInputStream(xml.toByteArray()))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadowActivity.peekNextStartedActivityForResult() != null
-        }
+        app.pressDigit(5)
+        app.await { shadowActivity.peekNextStartedActivityForResult() != null }
         val importRequest = shadowActivity.getNextStartedActivityForResult()!!
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, importRequest.intent.action)
         shadowActivity.receiveResult(
@@ -127,7 +118,7 @@ class OpmlExportImportFlowTest {
             Intent().setData(importUri),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 imported, 0 skipped"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 imported, 0 skipped"), timeoutMillis = 5_000)
         val restoredFolders = runBlocking { repository.observeFolders().first() }
         val restoredFeeds = runBlocking { repository.observeFeeds().first() }
         assertEquals(listOf("Tech"), restoredFolders.map { it.name })
@@ -139,10 +130,8 @@ class OpmlExportImportFlowTest {
 
         // Importing the same OPML a second time skips both existing feeds.
         shadowResolver.registerInputStream(importUri, ByteArrayInputStream(xml.toByteArray()))
-        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadowActivity.peekNextStartedActivityForResult() != null
-        }
+        app.pressDigit(5)
+        app.await { shadowActivity.peekNextStartedActivityForResult() != null }
         val secondImport = shadowActivity.getNextStartedActivityForResult()!!
         shadowActivity.receiveResult(
             secondImport.intent,
@@ -150,39 +139,34 @@ class OpmlExportImportFlowTest {
             Intent().setData(importUri),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("0 imported, 2 skipped"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("0 imported, 2 skipped"), timeoutMillis = 5_000)
         assertEquals(2, runBlocking { repository.observeFeeds().first() }.size)
     }
 
     @Test
     fun exportingOpmlToUnwritableUriShowsExportFailed() {
         openMore()
-        val shadowActivity = Shadows.shadowOf(composeRule.activity)
+        val shadowActivity = Shadows.shadowOf(app.activity)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadowActivity.peekNextStartedActivityForResult() != null
-        }
+        app.pressDigit(6)
+        app.await { shadowActivity.peekNextStartedActivityForResult() != null }
         val exportRequest = shadowActivity.getNextStartedActivityForResult()!!
-        // Unregistered content URI has no output stream, so openOutputStream returns null.
         shadowActivity.receiveResult(
             exportRequest.intent,
             Activity.RESULT_OK,
             Intent().setData("content://com.crowleysimon.rss.test/unwritable.opml".toUri()),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("Export failed"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Export failed"), timeoutMillis = 5_000)
     }
 
     @Test
     fun importingOpmlFromAddFeedViaCallKeyPersistsFeedsAndReportsSummary() {
         openMore()
-        // Open Add feed (row 1 on More).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
+        app.more.openAddFeed()
 
-        val shadowActivity = Shadows.shadowOf(composeRule.activity)
-        val shadowResolver = Shadows.shadowOf(composeRule.activity.contentResolver)
+        val shadowActivity = Shadows.shadowOf(app.activity)
+        val shadowResolver = Shadows.shadowOf(app.activity.contentResolver)
         val opmlUri = "content://com.crowleysimon.rss.test/addfeed-import.opml".toUri()
         val opml = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -196,14 +180,11 @@ class OpmlExportImportFlowTest {
         """.trimIndent()
         shadowResolver.registerInputStream(opmlUri, ByteArrayInputStream(opml.toByteArray()))
 
-        // Call on AddFeed launches the OPML document picker.
         assertConsumed(
-            composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL),
+            app.dispatchKey(KeyEvent.KEYCODE_CALL),
             "Call on AddFeed",
         )
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadowActivity.peekNextStartedActivityForResult() != null
-        }
+        app.await { shadowActivity.peekNextStartedActivityForResult() != null }
         val importRequest = shadowActivity.getNextStartedActivityForResult()!!
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, importRequest.intent.action)
         shadowActivity.receiveResult(
@@ -212,7 +193,7 @@ class OpmlExportImportFlowTest {
             Intent().setData(opmlUri),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 imported, 0 skipped"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 imported, 0 skipped"), timeoutMillis = 5_000)
         val feeds = runBlocking { repository.observeFeeds().first() }
         assertEquals(1, feeds.size)
         assertEquals("Space Desk", feeds.single().title)
@@ -220,8 +201,7 @@ class OpmlExportImportFlowTest {
     }
 
     private fun openMore() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.openMore()
     }
 }

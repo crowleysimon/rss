@@ -1,17 +1,12 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -32,7 +27,7 @@ class FeedsSectionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -67,62 +62,38 @@ class FeedsSectionsFlowTest {
 
     @Test
     fun feedsRenderAsFolderSectionsAndDigitOpensAFeed() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-
-        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Unfiled").assertIsDisplayed()
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
+        app.composeRule.onNodeWithText("UNFILED").assertIsDisplayed()
 
         // Digit 1 must hit the first *feed*; the section header above it is not selectable,
         // and the auto-jump keeps the highlight off headers.
-        composeRule.onRoot().performKeyInput { pressKey(Key.One) }
+        app.pressDigit(1)
 
-        composeRule.waitUntilDoesNotExist(hasText("News"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
-    }
-
-    private val focusedNodes = androidx.compose.ui.test.SemanticsMatcher("focused nodes") {
-        it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
-            it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: androidx.compose.ui.test.SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
-        }
+        app.composeRule.waitUntilDoesNotExist(hasText("NEWS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
     }
 
     @Test
     fun focusMemoryKeepsTheSelectedFeedAcrossSections() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
-        awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("News")),
-        )
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
+        app.feeds.awaitFeedFocused("NEWS")
 
         // Auto-selected entry 0 (Zebra, under NEWS); Down skips UNFILED to Alpha at index 3.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionDown)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
 
         // Return to Feeds: selection must still be Alpha (sections space), not clamped into
         // the feeds space onto Zebra.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("News"), timeoutMillis = 5_000)
-        awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("News")),
-        )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionCenter)
+        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedFocused("NEWS")
+        app.feeds.openSelectedFeed()
 
-        composeRule.waitUntilDoesNotExist(hasText("Unfiled"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
-        composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
+        app.composeRule.waitUntilDoesNotExist(hasText("UNFILED"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
     }
 }

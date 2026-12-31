@@ -4,15 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
@@ -20,7 +12,7 @@ import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.network.FeedSearchResult
 import com.crowleysimon.rss.testing.FakeFeedSearchClient
 import com.crowleysimon.rss.testing.TestFeedNetwork
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -40,10 +32,6 @@ import org.robolectric.annotation.Config
 /**
  * Activity recreation (configuration change / process state restore) across the real
  * [MainActivity] + [com.crowleysimon.rss.ui.nav.Navigator] save/restore path.
- *
- * Verifies that deep navigation stacks, screen arguments, and Back unwinding survive
- * [androidx.test.core.app.ActivityScenario.recreate] cleanly without losing the user's
- * place or breaking subsequent keypad interactions.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -53,7 +41,7 @@ class ActivityRecreationFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -90,33 +78,32 @@ class ActivityRecreationFlowTest {
             )
         }
 
-        awaitTimeline()
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.openMoreByKey()
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
 
         // Open Feeds via number shortcut, then open FeedDetail via OK.
-        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
-        composeRule.waitUntilExactlyOneExists(hasText("Kernel Notes", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
+        app.pressDigit(2)
+        app.feeds.awaitFeedsShown(feedTitle = "Kernel Notes")
+        app.feeds.openSelectedFeed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
 
-        // Recreate MainActivity while deep on Timeline -> More -> Feeds -> FeedDetail.
-        composeRule.activityRule.scenario.recreate()
+        app.recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Folder: Engineering", substring = true), timeoutMillis = 5_000)
 
         // Unwind the restored back stack step by step via real Back dispatch.
-        pressBack()
-        composeRule.waitUntilDoesNotExist(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Kernel Notes", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilDoesNotExist(hasText("Refresh now", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 Kernel Notes", substring = true), timeoutMillis = 5_000)
 
-        pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 Feeds"), timeoutMillis = 5_000)
 
-        pressBack()
-        awaitTimeline()
+        app.goBack()
+        app.timeline.awaitLoaded()
     }
 
     @Test
@@ -152,40 +139,36 @@ class ActivityRecreationFlowTest {
             )
         }
 
-        awaitTimeline()
-        composeRule.waitUntilExactlyOneExists(hasText("Recreation Story"), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle("Recreation Story")
 
         // Enter list, open Reader, open ArticleActions (*), then open Links (row 6).
-        composeRule.onRoot().performKeyInput {
-            pressKey(Key.DirectionDown)
-            pressKey(Key.DirectionCenter)
-        }
-        composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
 
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
+        app.dispatchKey(KeyEvent.KEYCODE_STAR)
+        app.composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.Six) }
-        composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
+        app.pressDigit(6)
+        app.composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
 
-        // Recreate on Timeline -> Reader -> ArticleActions -> Links.
-        composeRule.activityRule.scenario.recreate()
+        app.recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("https://ref.example/docs"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 found", substring = true), timeoutMillis = 5_000)
 
         // Back -> ArticleActions -> Back -> Reader -> Back -> Timeline.
-        pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("6 Links (1)"), timeoutMillis = 5_000)
 
-        pressBack()
-        composeRule.waitUntilDoesNotExist(hasText("6 Links (1)"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Recreation Story"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilDoesNotExist(hasText("6 Links (1)"), timeoutMillis = 5_000)
+        app.reader.awaitArticle("Recreation Story")
+        app.composeRule.waitUntilExactlyOneExists(hasText("reference docs", substring = true), timeoutMillis = 5_000)
 
-        pressBack()
-        awaitTimeline()
+        app.goBack()
+        app.timeline.awaitLoaded()
     }
 
     @Test
@@ -202,45 +185,28 @@ class ActivityRecreationFlowTest {
         )
         TestFeedNetwork.installSearchClient(searchClient)
 
-        awaitTimeline()
-        composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Search or URL: "), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.openMore().openAddFeed()
+        app.addFeed.submitQuery("restore")
+        app.composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly", substring = true), timeoutMillis = 5_000)
 
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.onNode(hasSetTextAction()).performTextInput("restore")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly", substring = true), timeoutMillis = 5_000)
+        app.addFeed.openSelectedResult()
+        app.addFeed.awaitPreviewShown()
+        app.addFeed.awaitPreviewAction("1 Subscribe")
 
-        // Open FeedPreview from the search result.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasText("Add feed"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        app.recreate()
 
-        // Recreate while FeedPreview is on top of Timeline -> More -> AddFeed.
-        composeRule.activityRule.scenario.recreate()
-
-        composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Feed preview"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Restore Weekly"), timeoutMillis = 5_000)
+        app.addFeed.awaitPreviewAction("1 Subscribe")
 
         // Subscribing after recreation must persist the feed and pop back to AddFeed.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Add feed"), timeoutMillis = 5_000)
+        app.await {
             runBlocking { repository.observeFeeds().first() }.any { it.feedUrl == "https://restore.example/rss" }
         }
         val feed = runBlocking { repository.observeFeeds().first() }.single()
         assertEquals("Restore Weekly", feed.title)
-    }
-
-    private fun awaitTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-    }
-
-    private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 }

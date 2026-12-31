@@ -1,21 +1,15 @@
 package com.crowleysimon.rss
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.testing.assertConsumed
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -32,11 +26,6 @@ import org.robolectric.annotation.Config
 /**
  * The Reader's `#` (Search) and `*` (ArticleActions) global keys, `#` on More, and the
  * reader's neighbour-walk stack contract — all through the real `MainActivity`.
- *
- * `AppController` branches on the current screen for these keys; the existing flow
- * tests opened actions with OK and walked neighbours, but never dispatched `#`/`*` on
- * the reader/More or proved that a walk replaces the top entry rather than stacking
- * readers.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -46,7 +35,7 @@ class ReaderAndMoreKeysFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -70,7 +59,6 @@ class ReaderAndMoreKeysFlowTest {
                 iconUrl = null,
                 folderId = null,
             )
-            // Newest first: one, then two, then three.
             repository.upsertArticle(article("keys-one", feedId, ARTICLE_ONE, clock.millis()))
             repository.upsertArticle(article("keys-two", feedId, ARTICLE_TWO, clock.millis() - 3_600_000L))
             repository.upsertArticle(article("keys-three", feedId, ARTICLE_THREE, clock.millis() - 7_200_000L))
@@ -82,13 +70,11 @@ class ReaderAndMoreKeysFlowTest {
         openReader(ARTICLE_ONE)
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_POUND), "# in the reader")
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        app.search.awaitShown()
 
-        // Search is pushed on top of the reader: one Back returns to the reader, not
-        // the timeline.
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
+        app.goBack()
+        app.reader.awaitShown()
+        app.composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
     @Test
@@ -96,13 +82,11 @@ class ReaderAndMoreKeysFlowTest {
         openReader(ARTICLE_ONE)
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* in the reader")
-        composeRule.waitUntilExactlyOneExists(hasText("1 Star"), timeoutMillis = 5_000)
+        app.reader.awaitActionLabel("1 Star")
 
-        // ArticleActions is pushed on top of the reader: * pops back to it (GL-8's
-        // behaviour is what makes the popped-to screen assertable).
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* on ArticleActions")
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
+        app.reader.awaitShown()
+        app.composeRule.onNodeWithText(ARTICLE_ONE).assertIsDisplayed()
     }
 
     @Test
@@ -110,72 +94,49 @@ class ReaderAndMoreKeysFlowTest {
         openMore()
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_POUND), "# on More")
-        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        app.search.awaitShown()
 
-        // More stays underneath: one Back returns to it.
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.goBack()
+        app.more.awaitShown()
     }
 
     @Test
     fun readerNeighbourWalksReplaceTheTopEntryInsteadOfGrowingTheStack() {
-        openAllFilter()
-        openFirstRow(ARTICLE_ONE)
+        openReader(ARTICLE_ONE)
 
-        // Left walks towards older articles; two Lefts land on the oldest (where Next is absent).
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TWO), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_THREE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Previous").assertDoesNotExist()
+        app.reader.awaitEnabledHint("Previous")
+        app.reader.previousArticle()
+        app.reader.awaitArticle(ARTICLE_TWO)
+        app.reader.awaitEnabledHint("Previous")
+        app.reader.previousArticle()
+        app.reader.awaitArticle(ARTICLE_THREE)
+        app.composeRule.onNodeWithText("Previous").assertIsNotEnabled()
 
-        // One Back reaches the timeline.
-        goBack()
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_THREE).assertIsDisplayed()
-        composeRule.onNodeWithText("Actions").assertDoesNotExist()
-    }
-
-    // --- helpers -------------------------------------------------------------------
-
-    private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-    }
-
-    /** The timeline's first filter field cycles Unread -> All, so OK is the whole switch. */
-    private fun openAllFilter() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-    }
-
-    private fun openFirstRow(title: String) {
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
-        // The timeline autofocuses the filter bar; the first Down enters the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 5_000)
+        // One Back reaches the timeline (walk replaced rather than pushed).
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText(ARTICLE_THREE).assertIsDisplayed()
+        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
     }
 
     private fun openReader(title: String) {
-        openAllFilter()
-        openFirstRow(title)
+        app.timeline.awaitLoaded()
+        app.timeline.openAllFilter()
+        app.timeline.awaitArticle(title)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(title)
     }
 
     private fun openMore() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
     }
 
     private fun keyConsumed(keyCode: Int): Boolean {
-        var consumed = false
-        composeRule.runOnUiThread { consumed = composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        val consumed = app.dispatchKey(keyCode)
+        app.waitForIdle()
         return consumed
     }
 

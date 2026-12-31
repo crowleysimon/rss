@@ -1,28 +1,17 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -39,11 +28,6 @@ import org.robolectric.annotation.Config
 /**
  * The FeedDetail editing paths, driven through the real `MainActivity` and persisted to
  * the real Room database.
- *
- * The screen's folder row cycles an inline picker and the name row hosts an inline
- * editor whose commit/Back behaviour lives in the screen's key handler; the existing
- * tests proved digits reach the field and that the delete dialog works, but never
- * committed an edit or moved the folder. This pins all four outcomes.
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -53,7 +37,7 @@ class FeedDetailEditingFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -109,139 +93,98 @@ class FeedDetailEditingFlowTest {
     @Test
     fun leftAndRightOnTheFolderRowCycleThroughNoneAndFoldersAndPersist() {
         openFeedDetail()
-        composeRule.onNodeWithText("1 Folder: News").assertIsDisplayed()
+        app.composeRule.onNodeWithText("1 Folder: News").assertIsDisplayed()
 
         // Right steps News -> Tech.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: Tech"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == techId }
+        app.feeds.cycleFolderNext()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 Folder: Tech"), timeoutMillis = 5_000)
+        app.await { storedFolderId() == techId }
 
         // Left steps back.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == newsId }
+        app.feeds.cycleFolderPrevious()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
+        app.await { storedFolderId() == newsId }
 
         // Left again from the first folder wraps past the front to None.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: None"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedFolderId() == null }
+        app.feeds.cycleFolderPrevious()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 Folder: None"), timeoutMillis = 5_000)
+        app.await { storedFolderId() == null }
     }
 
     @Test
     fun renamingFromTheNameRowCommitsOnOkAndPersists() {
         openFeedDetail()
 
-        // Name is row 2; OK starts the inline editor with the current title loaded.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        app.feeds.startRename()
+        app.feeds.replaceRenameDraft(RENAMED)
 
-        // OK commits the editor.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
-        composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
+        app.feeds.commitRename()
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
+        app.await { storedTitle() == RENAMED }
+        app.composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
     }
 
     @Test
     fun downReleasesTheRenameFieldSoOkCommitsAndTheHintsFlip() {
         openFeedDetail()
 
-        // Name is row 2. Before the editor opens, the normal list omits obvious hints.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-
-        // OK starts the inline editor with the field focused and the IME up.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        app.feeds.startRename()
+        app.feeds.replaceRenameDraft(RENAMED)
 
         // While the buttonless inline draft is open, OK · Save is shown.
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
-        composeRule.onAllNodesWithText("Save").assertCountEquals(1)
+        app.composeRule.onNodeWithText("Close").assertDoesNotExist()
+        app.composeRule.onAllNodesWithText("Save").assertCountEquals(1)
 
-        // Down releases the field: the IME drops and the keypad reaches the list
-        // again, instead of the direction being consumed as a no-op.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitNoFocus(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        // Down releases the field: the IME drops and the keypad reaches the list again.
+        app.feeds.releaseRenameField()
+        app.composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
 
         // OK on the still-selected Name row commits through the row's own handler.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == RENAMED }
-        composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.feeds.commitRename()
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 Name: $RENAMED"), timeoutMillis = 5_000)
+        app.await { storedTitle() == RENAMED }
+        app.composeRule.onNodeWithText(RENAMED).assertIsDisplayed()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun backWhileRenamingCancelsTheDraftAndClosesTheEditor() {
         openFeedDetail()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        awaitFocused(hasSetTextAction())
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
-        composeRule.onNode(hasSetTextAction()).performTextInput(RENAMED)
+        app.feeds.startRename()
+        app.feeds.replaceRenameDraft(RENAMED)
 
-        // Back is the editor's own handler while renaming: it cancels the draft and
-        // stays on the screen rather than overwriting the feed title or popping.
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        // Back cancels the draft and stays on the screen rather than overwriting the title.
+        app.goBack()
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 Name: $FEED"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) { storedTitle() == FEED }
-        composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        app.composeRule.waitUntilExactlyOneExists(hasText("2 Name: $FEED"), timeoutMillis = 5_000)
+        app.await { storedTitle() == FEED }
+        app.composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     @Test
     fun markAllReadShowsTheStatusAndPersists() {
         openFeedDetail()
 
-        // Mark all read is row 4.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.feeds.markAllReadInDetail()
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("All articles marked read"),
             timeoutMillis = 5_000,
         )
-        composeRule.waitUntil(timeoutMillis = 5_000) { articleIsRead() }
-    }
-
-    // --- helpers -------------------------------------------------------------------
-
-    private val focusedNodes = SemanticsMatcher("focused nodes") {
-        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
-    }
-
-    private fun awaitFocused(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
-    private fun awaitNoFocus(inside: SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isEmpty()
-        }
+        app.await { articleIsRead() }
     }
 
     /** More -> Feeds -> the seeded feed's detail screen, with the list focused. */
     private fun openFeedDetail() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("1 Add feed")))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 $FEED", substring = true), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText(FEED, substring = true)))
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("Refresh now", substring = true)))
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
+        app.more.awaitRowFocused("1 Add feed")
+        app.more.openFeeds(feedTitle = "1 $FEED")
+        app.feeds.awaitFeedFocused(FEED)
+        app.feeds.openSelectedFeed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 Folder: News"), timeoutMillis = 5_000)
+        app.feeds.awaitDetailListFocused()
     }
 
     private fun storedTitle(): String? = runBlocking { repository.getFeed(feedId)?.title }

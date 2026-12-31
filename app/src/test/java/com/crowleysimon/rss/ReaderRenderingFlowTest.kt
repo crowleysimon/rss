@@ -2,21 +2,16 @@ package com.crowleysimon.rss
 
 import android.content.Context
 import android.util.Base64
-import android.view.KeyEvent
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.rss.data.ArticleEntity
@@ -24,7 +19,7 @@ import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.reader.PinnedImageStore
 import com.crowleysimon.rss.settings.SettingsStore
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -47,14 +42,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Settings effects that only exist once they reach the reader's render: Images Off
- * dropping remote images (ST-10/RD-14), the saved-offline local file surviving that
- * toggle (RD-13), and Reader text size scaling the composed body (ST-14/RD-15).
- *
- * The pixel proof for RD-13 is a NATIVE-graphics capture: the article's only *renderable*
- * image is the pinned file (the server is shut down before the reader opens), so a red
- * centre pixel can only come from the local model. If the reader chose the URL, or did
- * not compose the image at all, the capture stays blank and the test fails.
+ * The Settings effects that reach the reader's render: Images Off dropping remote
+ * images (ST-10/RD-14), pinned offline files surviving that toggle (RD-13), and
+ * Reader text size scaling the composed body (ST-14/RD-15).
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -65,7 +55,7 @@ class ReaderRenderingFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -133,25 +123,20 @@ class ReaderRenderingFlowTest {
     fun turningImagesOffStopsTheReaderComposingRemoteImages() {
         seedBody("<p>$BODY</p><img src=\"https://images.example/photo.png\" alt=\"A photo\">")
 
-        // Control first: with the default Images On, the image node is composed with its
-        // alt text, so the negative assertion below is about the toggle and not a reader
-        // that never renders images at all.
         openArticleUnread()
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("A photo"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(BODY, substring = true).assertIsDisplayed()
+        app.composeRule.waitUntilExactlyOneExists(hasContentDescription("A photo"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText(BODY, substring = true).assertIsDisplayed()
 
-        goBack()
+        app.goBack()
         openSettings()
-        // Images is row 6; fresh state is On.
-        pressRow(6)
-        composeRule.waitUntilExactlyOneExists(hasText("6 Images: Off"), timeoutMillis = 5_000)
-        goBack()
-        goBack()
+        app.settings.pressRow(6)
+        app.settings.awaitRow("6 Images: Off")
+        app.goBack()
+        app.goBack()
 
-        // The visit marked the article read, so the second open is under the All filter.
         openArticleUnderAll()
-        composeRule.waitUntilExactlyOneExists(hasText(BODY, substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(hasContentDescription("A photo"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText(BODY, substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasContentDescription("A photo"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -164,16 +149,14 @@ class ReaderRenderingFlowTest {
             "the real store must have pinned the image",
             pinnedImages.localFile(ARTICLE_ID, imageUrl),
         )
-        // Only the pinned file can render now: the remote fetch would fail.
         server.shutdown()
         serverStarted = false
 
         runBlocking { settings.setLoadImages(false) }
         openArticleUnread()
 
-        // The conditional composed image: Images Off, but the local file exists.
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("Pinned photo"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 10_000) { pinnedImageIsRed() }
+        app.composeRule.waitUntilExactlyOneExists(hasContentDescription("Pinned photo"), timeoutMillis = 5_000)
+        app.await(timeoutMillis = 10_000) { pinnedImageIsRed() }
     }
 
     @Test
@@ -182,13 +165,12 @@ class ReaderRenderingFlowTest {
         openArticleUnread()
         val standard = bodyMetrics()
 
-        goBack()
+        app.goBack()
         openSettings()
-        // Reader text size is row 9; Standard -> Large.
-        pressRow(9)
-        composeRule.waitUntilExactlyOneExists(hasText("9 Reader text size: Large"), timeoutMillis = 5_000)
-        goBack()
-        goBack()
+        app.settings.pressRow(9)
+        app.settings.awaitRow("9 Reader text size: Large")
+        app.goBack()
+        app.goBack()
 
         openArticleUnderAll()
         val large = bodyMetrics()
@@ -207,14 +189,11 @@ class ReaderRenderingFlowTest {
         )
     }
 
-    // --- helpers -------------------------------------------------------------------
-
     private data class BodyMetrics(val fontSize: Float, val lineHeight: Float)
 
-    /** The composed paragraph's own text layout, read through the Text semantics action. */
     private fun bodyMetrics(): BodyMetrics {
         var layout: TextLayoutResult? = null
-        composeRule.onNodeWithText(BODY, substring = true).performSemanticsAction(
+        app.composeRule.onNodeWithText(BODY, substring = true).performSemanticsAction(
             SemanticsActions.GetTextLayoutResult,
         ) { action ->
             val results = mutableListOf<TextLayoutResult>()
@@ -227,7 +206,7 @@ class ReaderRenderingFlowTest {
     }
 
     private fun pinnedImageIsRed(): Boolean = runCatching {
-        val pixels = composeRule.onNodeWithContentDescription("Pinned photo")
+        val pixels = app.composeRule.onNodeWithContentDescription("Pinned photo")
             .captureToImage()
             .toPixelMap()
         val centre = pixels[pixels.width / 2, pixels.height / 2]
@@ -242,62 +221,35 @@ class ReaderRenderingFlowTest {
         }
     }
 
-    private fun openTimeline() {
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-    }
-
-    /** The default Unread filter, first row. */
     private fun openArticleUnread() {
-        openTimeline()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(ARTICLE_TITLE)
     }
 
-    /** The All filter (the article is read by then), first row. */
     private fun openArticleUnderAll() {
-        openTimeline()
-        // The timeline restores list focus on return; hand it back to the State field
-        // before cycling the filter.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
+        app.timeline.returnToFilterBar()
+        app.pressKey(Key.DirectionLeft)
+        app.timeline.openAllFilter()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("State: All", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Read aloud"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(ARTICLE_TITLE)
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-    }
-
-    /** Moves to Settings row [row] (1-based) and presses OK. */
-    private fun pressRow(row: Int) {
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-    }
-
-    private fun goBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openSettings()
     }
 
     private fun pinnedRoot(): String =
         "${ApplicationProvider.getApplicationContext<Context>().filesDir}/pinned"
 
-    /** A 4x4 solid-red PNG, so a captured centre pixel proves the local file rendered. */
     private fun redPng(): ByteArray = Base64.decode(RED_PNG_BASE64, Base64.DEFAULT)
 
     private companion object {

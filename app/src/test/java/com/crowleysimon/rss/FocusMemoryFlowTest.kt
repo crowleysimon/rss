@@ -1,24 +1,20 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -40,7 +36,7 @@ class FocusMemoryFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -53,35 +49,31 @@ class FocusMemoryFlowTest {
         hiltRule.inject()
     }
 
-    private val focusedNodes = androidx.compose.ui.test.SemanticsMatcher("focused nodes") {
-        it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused) &&
-            it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused]
+    private val focusedNodes = SemanticsMatcher("focused nodes") {
+        it.config.contains(SemanticsProperties.Focused) && it.config[SemanticsProperties.Focused]
     }
 
-    private fun awaitFocused(inside: androidx.compose.ui.test.SemanticsMatcher) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
+    private fun awaitFocused(inside: SemanticsMatcher) {
+        app.await {
+            app.composeRule.onAllNodes(focusedNodes.and(inside)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     @Test
     fun selectionSurvivesLeavingAndReturningToAScreen() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore()
 
         // Select row 3 (Folders) and open it.
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
+        app.more.openFolders()
 
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
 
         // Without focus memory OK would run row 1 (Add feed → "URL: "); with it, Folders reopens.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
-        composeRule.onNode(hasText("Name: ", substring = true)).assertExists()
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Name: "), timeoutMillis = 5_000)
+        app.composeRule.onNode(hasText("Name: ", substring = true)).assertExists()
     }
 
     @Test
@@ -91,30 +83,22 @@ class FocusMemoryFlowTest {
             repository.addFolder("News")
             repository.addFolder("Tech")
         }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openFolders(firstFolderName = "1 News")
 
-        // Open Folders and leave it with row 2 focused and its Rename action available.
-        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 News"), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.RequestFocus)
-        awaitFocused(hasSetTextAction())
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        awaitFocused(hasAnyDescendant(hasText("2 Tech")))
+        app.feeds.focusFolderNameField()
+        app.pressKeys(Key.DirectionDown, 2)
+        app.feeds.awaitFolderListFocused("2 Tech")
 
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.goBack()
+        app.composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
 
         // Reopening restores row 2's ring and its Rename action without a Down through
         // the empty name field.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Name: ", substring = true), timeoutMillis = 5_000)
-        awaitFocused(hasAnyDescendant(hasText("2 Tech")))
-        composeRule.onNodeWithText("Rename").assertIsDisplayed()
+        app.pressKey(Key.DirectionCenter)
+        app.feeds.awaitFoldersShown()
+        app.feeds.awaitFolderListFocused("2 Tech")
+        app.composeRule.onNodeWithText("Rename").assertIsDisplayed()
     }
 
     @Test
@@ -131,73 +115,53 @@ class FocusMemoryFlowTest {
                 )
             }
         }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
 
-        // Open the source picker from the filter bar and select the last option.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("All feeds")),
-        )
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        app.timeline.openSourcePicker()
+        awaitFocused(hasAnyDescendant(hasText("All feeds")))
+        app.pressKeys(Key.DirectionDown, 3)
 
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.timeline.awaitHeader()
 
         // Shrink the option list while the picker is closed (selection 3 is now out of range).
         runBlocking {
             repository.activeFeeds().forEach { repository.deleteFeed(it.id) }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule
-                .onAllNodes(androidx.compose.ui.test.hasText("No feeds yet", substring = true))
+        app.await {
+            app.composeRule
+                .onAllNodes(hasText("No feeds yet", substring = true))
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Reopen: hand the filter bar focus (its autofocus only runs on first composition),
-        // then the restored selection must clamp to a live option so OK works again.
-        val filterBars = composeRule.onAllNodes(
-            androidx.compose.ui.test.SemanticsMatcher("filter bar") { n ->
-                n.config.contains(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-            }.and(
-                androidx.compose.ui.test.hasAnyDescendant(
-                    androidx.compose.ui.test.hasText("Source:", substring = true),
-                ),
-            ),
+        // Reopen: hand the filter bar focus, then the restored selection must clamp.
+        val filterBars = app.composeRule.onAllNodes(
+            SemanticsMatcher("filter bar") { n ->
+                n.config.contains(SemanticsActions.RequestFocus)
+            }.and(hasAnyDescendant(hasText("Source:", substring = true))),
             useUnmergedTree = true,
         )
         assertEquals(1, filterBars.fetchSemanticsNodes().size)
-        filterBars[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(
-                androidx.compose.ui.test.hasText("Source:", substring = true),
-            ),
-        )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        awaitFocused(
-            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("All feeds")),
-        )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        filterBars[0].performSemanticsAction(SemanticsActions.RequestFocus)
+        awaitFocused(hasAnyDescendant(hasText("Source:", substring = true)))
+        app.timeline.openSourcePicker()
+        awaitFocused(hasAnyDescendant(hasText("All feeds")))
+        app.pressKey(Key.DirectionCenter)
 
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
     }
 
     @Test
     fun sourcePickerSelectsTheFocusedOptionAndHidesHintBar() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.timeline.awaitHeader()
+        app.timeline.openSourcePicker()
+        app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
-        composeRule.onNodeWithText("All feeds").performClick()
+        app.composeRule.onNodeWithText("All feeds").performClick()
 
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
     }
 
     @Test
@@ -251,26 +215,22 @@ class FocusMemoryFlowTest {
                 ),
             )
         }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(FIRST_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.awaitArticle(FIRST_TITLE)
 
-        // Enter the list and open the first article.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(FIRST_TITLE), timeoutMillis = 5_000)
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(FIRST_TITLE)
 
-        // Back to the timeline.
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
+        app.goBack()
+        app.timeline.awaitHeader()
 
-        // The filter must not have cycled to All, and the remaining article row must own focus.
-        composeRule.onNodeWithText("State: Unread", substring = true).assertIsDisplayed()
+        app.composeRule.onNodeWithText("State: Unread", substring = true).assertIsDisplayed()
         awaitFocused(hasAnyDescendant(hasText(SECOND_TITLE)))
 
         // OK on the focused row reopens an article instead of cycling the filter.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
     }
 
     private companion object {

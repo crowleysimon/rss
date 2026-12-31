@@ -4,22 +4,14 @@ import android.Manifest
 import android.app.Application
 import android.app.UiModeManager
 import android.provider.Settings
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
 import com.crowleysimon.rss.settings.SettingsStore
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -41,13 +33,8 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
- * The Settings rows whose effect lived in the ViewModel or the store but never reached
- * the target capability through the real activity: theme -> application night mode
- * (ST-2), the notifications policy branches (ST-8), and cache clearing (ST-12).
- *
- * The rows are driven with the same key path a remote uses; the assertions read what
- * the app did — the `UiModeManager` state, the permission request shadow, the real
- * Coil disk cache and Room.
+ * The Settings rows whose effect reaches the platform: theme -> night mode (ST-2),
+ * notifications policy branches (ST-8), and cache clearing (ST-12).
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -57,7 +44,7 @@ class SettingsEffectsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -112,42 +99,28 @@ class SettingsEffectsFlowTest {
     @Test
     fun cyclingTheThemeAppliesTheNightModeToTheApp() {
         openSettings()
-        // The platform getter is hidden API; Robolectric's shadow exposes the value the
-        // production setter wrote.
-        val uiMode = Shadows.shadowOf(
-            composeRule.activity.getSystemService(UiModeManager::class.java),
-        )
-        // The first store emission already applied SYSTEM.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO
-        }
+        val uiMode = Shadows.shadowOf(app.activity.getSystemService(UiModeManager::class.java))
+        app.await { uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO }
 
-        cycleThemeTo("1 Theme: Light")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_NO
-        }
+        app.settings.cycleCurrentRowUntil("1 Theme: Light")
+        app.await { uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_NO }
 
-        cycleThemeTo("1 Theme: Dark")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_YES
-        }
+        app.settings.cycleCurrentRowUntil("1 Theme: Dark")
+        app.await { uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_YES }
 
-        // Dark -> System closes the loop, so the app really follows the stored mode.
-        cycleThemeTo("1 Theme: System")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO
-        }
+        app.settings.cycleCurrentRowUntil("1 Theme: System")
+        app.await { uiMode.applicationNightMode == UiModeManager.MODE_NIGHT_AUTO }
     }
 
     @Test
     fun theNotificationsRowDisablesWhenOnAndGranted() {
         grantNotificationPermission()
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: On").assertIsDisplayed()
+        app.settings.awaitRow("5 Notifications: On")
 
-        pressRow(5)
+        app.settings.pressRow(5)
 
-        composeRule.waitUntilExactlyOneExists(hasText("5 Notifications: Off"), timeoutMillis = 5_000)
+        app.settings.awaitRow("5 Notifications: Off")
         assertFalse(runBlocking { settings.notificationsEnabled.first() })
     }
 
@@ -156,53 +129,39 @@ class SettingsEffectsFlowTest {
         runBlocking { settings.setNotificationsEnabled(false) }
         grantNotificationPermission()
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        app.settings.awaitRow("5 Notifications: Off")
 
-        pressRow(5)
+        app.settings.pressRow(5)
 
-        composeRule.waitUntilExactlyOneExists(hasText("5 Notifications: On"), timeoutMillis = 5_000)
+        app.settings.awaitRow("5 Notifications: On")
         assertTrue(runBlocking { settings.notificationsEnabled.first() })
     }
 
     @Test
     fun theNotificationsRowRequestsThePermissionWhenNeverPrompted() {
         openSettings()
-        // Enabled in the store, denied at the platform: the row reads Off.
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        app.settings.awaitRow("5 Notifications: Off")
 
-        pressRow(5)
+        app.settings.pressRow(5)
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            lastRequestedPermission() == Manifest.permission.POST_NOTIFICATIONS
-        }
-        // The flag is written by a ViewModel coroutine, so wait for the store, not the
-        // scheduler's frame.
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            runBlocking { settings.notificationsPrompted.first() }
-        }
-        // No grant came back, so the row must still read Off rather than lying.
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        app.await { lastRequestedPermission() == Manifest.permission.POST_NOTIFICATIONS }
+        app.await { runBlocking { settings.notificationsPrompted.first() } }
+        app.settings.awaitRow("5 Notifications: Off")
     }
 
     @Test
     fun theNotificationsRowOpensSystemSettingsWhenPromptedAndStillDenied() {
         runBlocking { settings.setNotificationsPrompted(true) }
         openSettings()
-        composeRule.onNodeWithText("5 Notifications: Off").assertIsDisplayed()
+        app.settings.awaitRow("5 Notifications: Off")
 
-        pressRow(5)
+        app.settings.pressRow(5)
 
-        val shadow = Shadows.shadowOf(composeRule.activity)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            shadow.peekNextStartedActivity() != null
-        }
+        val shadow = Shadows.shadowOf(app.activity)
+        app.await { shadow.peekNextStartedActivity() != null }
         val started = shadow.peekNextStartedActivity()!!
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)
-        assertEquals(
-            composeRule.activity.packageName,
-            started.getStringExtra(Settings.EXTRA_APP_PACKAGE),
-        )
-        // Opening the system screen is not a toggle: the stored flag must not move.
+        assertEquals(app.activity.packageName, started.getStringExtra(Settings.EXTRA_APP_PACKAGE))
         assertTrue(runBlocking { settings.notificationsEnabled.first() })
     }
 
@@ -222,20 +181,15 @@ class SettingsEffectsFlowTest {
         )
 
         openSettings()
-        // Cache is row 8.
-        pressRow(8)
+        app.settings.pressRow(8)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Cache cleared"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            (imageLoader.diskCache?.size ?: 0L) == 0L
-        }
+        app.settings.awaitRow("Cache cleared")
+        app.await { (imageLoader.diskCache?.size ?: 0L) == 0L }
         assertNull(
             "clearing the cache must drop cached extracted text too",
             runBlocking { repository.getArticle(ARTICLE_ID)?.extractedText },
         )
     }
-
-    // --- helpers -------------------------------------------------------------------
 
     private fun grantNotificationPermission() {
         Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
@@ -243,29 +197,12 @@ class SettingsEffectsFlowTest {
     }
 
     private fun lastRequestedPermission(): String? =
-        Shadows.shadowOf(composeRule.activity).lastRequestedPermission?.requestedPermissions
+        Shadows.shadowOf(app.activity).lastRequestedPermission?.requestedPermissions
             ?.singleOrNull()
 
-    private fun cycleThemeTo(label: String) {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText(label), timeoutMillis = 5_000)
-    }
-
-    /** Moves the cursor to Settings row [row] (1-based) and presses OK. */
-    private fun pressRow(row: Int) {
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
-        repeat(row - 1) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-    }
-
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Add feed"), timeoutMillis = 5_000)
-        // Settings is row 7 of More.
-        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Theme:", substring = true), timeoutMillis = 5_000)
+        app.timeline.awaitHeader()
+        app.timeline.openMore().openSettings()
     }
 
     private companion object {

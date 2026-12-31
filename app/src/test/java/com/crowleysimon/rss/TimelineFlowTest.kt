@@ -1,20 +1,14 @@
 package com.crowleysimon.rss
 
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.rss.data.ArticleEntity
 import com.crowleysimon.rss.data.RssDatabase
 import com.crowleysimon.rss.data.RssRepository
-import com.crowleysimon.rss.testing.dispatchKey
+import com.crowleysimon.rss.testing.robots.RssAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -35,7 +29,7 @@ class TimelineFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = RssAppRobot()
 
     @Inject
     lateinit var repository: RssRepository
@@ -80,33 +74,32 @@ class TimelineFlowTest {
 
     @Test
     fun dpadOpensFocusedArticle() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.openFirstArticle()
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.reader.awaitArticle(ARTICLE_TITLE)
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
     }
 
     @Test
     fun poundKeyOpensSearch() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.timeline.openSearchByKey()
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun failingFeedBannerIsShown() {
         addBrokenFeed()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 feed failing"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 feed failing").assertIsDisplayed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 feed failing"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("1 feed failing").assertIsDisplayed()
     }
 
     @Test
@@ -136,78 +129,72 @@ class TimelineFlowTest {
         }
 
         val detail = "Probe failing feed: HTTP 500"
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText(detail)).fetchSemanticsNodes().size == 1
+        app.composeRule.waitUntil(timeoutMillis = 5_000) {
+            app.composeRule.onAllNodes(hasText(detail)).fetchSemanticsNodes().size == 1
         }
-        composeRule.onAllNodes(hasText(detail)).assertCountEquals(1)
-        composeRule.waitUntilExactlyOneExists(hasText("No articles here yet"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("No articles here yet").assertIsDisplayed()
+        app.composeRule.onAllNodes(hasText(detail)).assertCountEquals(1)
+        app.composeRule.waitUntilExactlyOneExists(hasText("No articles here yet"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("No articles here yet").assertIsDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitUntilAtLeastOneExists(hasText("Tech", substring = true), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.openSourcePicker()
+        app.pressKey(Key.DirectionDown)
+        app.composeRule.waitUntilAtLeastOneExists(hasText("Tech", substring = true), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionCenter)
 
-        composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Source: Tech", substring = true), timeoutMillis = 5_000)
-        composeRule.waitUntilDoesNotExist(
+        app.composeRule.waitUntilDoesNotExist(hasText("Source"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Source: Tech", substring = true), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(
             hasText("Probe failing feed", substring = true),
             timeoutMillis = 5_000,
         )
-        composeRule.waitUntilDoesNotExist(hasText("HTTP 500", substring = true), timeoutMillis = 5_000)
-        composeRule.onAllNodes(hasText("Probe failing feed", substring = true)).assertCountEquals(0)
-        composeRule.onAllNodes(hasText("HTTP 500", substring = true)).assertCountEquals(0)
+        app.composeRule.waitUntilDoesNotExist(hasText("HTTP 500", substring = true), timeoutMillis = 5_000)
+        app.composeRule.onAllNodes(hasText("Probe failing feed", substring = true)).assertCountEquals(0)
+        app.composeRule.onAllNodes(hasText("HTTP 500", substring = true)).assertCountEquals(0)
     }
 
     @Test
     fun feedsScreenShowsFailingFeedError() {
         addBrokenFeed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("Import OPML", substring = true), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.openMoreByKey()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Import OPML", substring = true), timeoutMillis = 5_000)
+        app.waitForIdle()
+        app.more.openFeeds()
 
-        composeRule.waitUntilExactlyOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("HTTP 500").assertIsDisplayed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("HTTP 500").assertIsDisplayed()
     }
 
     @Test
     fun markUnreadReturnsToTimelineWithoutDuplicateReader() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
-        composeRule.waitForIdle()
+        app.timeline.openFirstArticle()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.waitForIdle()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.pressKey(Key.DirectionCenter)
+        app.composeRule.waitUntilExactlyOneExists(hasText("Actions"), timeoutMillis = 5_000)
+        app.waitForIdle()
+        app.reader.markUnreadInActions()
 
-        composeRule.waitUntilDoesNotExist(hasText("Mark unread", substring = true), timeoutMillis = 5_000)
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        app.composeRule.waitUntilDoesNotExist(hasText("Mark unread", substring = true), timeoutMillis = 5_000)
+        app.goBack()
 
-        composeRule.waitUntilExactlyOneExists(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.timeline.awaitHeader()
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
     }
 
     @Test
     fun filterBarOpensSourcePicker() {
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.openSourcePicker()
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Source").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Source").assertIsDisplayed()
+        app.composeRule.onNodeWithText("All feeds").assertIsDisplayed()
     }
 
     @Test
@@ -217,26 +204,25 @@ class TimelineFlowTest {
             repository.setRead("article-1", true)
         }
 
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.timeline.openSavedOfflineFilter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("State: Saved Offline"), timeoutMillis = 5_000)
         // The filter label updates before Room's saved-filter query emits; wait for
         // the row the filter promises rather than racing the database.
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
     }
 
     @Test
     fun savedOfflineFilterShowsSpecificEmptyStateWhenNoneAreSaved() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.cycleStateFilter(3)
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("No saved articles offline"),
             timeoutMillis = 5_000,
         )
-        composeRule.onNodeWithText("No saved articles offline").assertIsDisplayed()
+        app.composeRule.onNodeWithText("No saved articles offline").assertIsDisplayed()
     }
 
     @Test
@@ -255,22 +241,21 @@ class TimelineFlowTest {
             repository.setRead("article-1", true)
         }
 
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } }
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        app.timeline.openSavedOfflineFilter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("State: Saved Offline"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 saved", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 saved", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.composeRule.waitUntilExactlyOneExists(hasText("1 saved", substring = true), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("1 saved", substring = true).assertIsDisplayed()
+        app.composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
 
         runBlocking { repository.setSavedOffline("article-1", false) }
 
-        composeRule.waitUntilExactlyOneExists(hasText("0 saved", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("0 saved", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(hasText("0 saved", substring = true), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("0 saved", substring = true).assertIsDisplayed()
+        app.composeRule.onNodeWithText("37 unread", substring = true).assertDoesNotExist()
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("No saved articles offline"),
             timeoutMillis = 5_000,
         )
@@ -278,123 +263,121 @@ class TimelineFlowTest {
 
     @Test
     fun markAllReadCanBeUndone() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("Mark all read", substring = true), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.openMoreByKey()
+        app.composeRule.waitUntilExactlyOneExists(hasText("Mark all read", substring = true), timeoutMillis = 5_000)
+        app.waitForIdle()
+        app.more.markAllRead()
 
-        composeRule.waitUntilAtLeastOneExists(hasText("Undo mark all read", substring = true), timeoutMillis = 5_000)
         // Selection now persists through the Undo row's insertion (it used to reset to row 1
         // on the size change), so drive Up from row 3 (0-based) to the row inserted at 0.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Undo mark all read", substring = true), timeoutMillis = 5_000)
+        app.more.undoMarkAllRead()
 
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.goBack()
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
     }
 
     @Test
     fun emptyTimelineWithoutFeedsShowsGuidance() {
         runBlocking { database.clearAllTables() }
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("No feeds yet · Add a feed from More"),
             timeoutMillis = 5_000,
         )
-        composeRule.onNodeWithText("No feeds yet · Add a feed from More").assertIsDisplayed()
+        app.composeRule.onNodeWithText("No feeds yet · Add a feed from More").assertIsDisplayed()
     }
 
     @Test
     fun upFromTheFirstRowMovesFocusBackToTheFilterBar() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
 
         // Down enters the list from the filter bar; Up from the first row must hand focus
         // back to the source field instead of wrapping (family §1 exception).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.focusList()
+        app.timeline.returnToFilterBar()
+        app.pressKey(Key.DirectionCenter)
 
-        composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Source").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("RSS"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Source").assertIsDisplayed()
+        app.composeRule.onNodeWithText("All feeds").assertIsDisplayed()
     }
 
     @Test
     fun filterHintsFollowFocusAndOkCyclesTheFilter() {
         runBlocking { repository.setStarred("article-1", true) }
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
+        app.timeline.awaitLoaded()
 
-        // The 3-zone SoftkeyBar shows Call/Refresh, */More, #/Search (omitting obvious OK/List hints).
-        composeRule.onNodeWithText("Refresh").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
-        composeRule.onNodeWithText("Filter").assertDoesNotExist()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        // The State field owns focus on arrival, so Down · List is shown while obvious OK hints are omitted.
+        app.composeRule.onNodeWithText("List").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Filter").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
         // Physical OK cycles the focused State filter: Unread -> All, not open the first row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        app.timeline.openAllFilter()
+        app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Down hands focus to the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
+        // Down hands focus to the list, dropping the Down · List escape hint.
+        app.timeline.focusList()
+        app.composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("Open").assertDoesNotExist()
 
-        // Up returns to the Source field; Left crosses back to State.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("RSS").assertIsDisplayed()
+        // Up returns to the Source field (restoring Down · List); Left crosses back to State.
+        app.timeline.returnToFilterBar()
+        app.composeRule.waitUntilExactlyOneExists(hasText("List"), timeoutMillis = 5_000)
+        app.pressKey(Key.DirectionLeft)
+        app.timeline.cycleStateFilter()
+        app.composeRule.waitUntilExactlyOneExists(hasText("State: Starred", substring = true), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("RSS").assertIsDisplayed()
+
+        // Tapping the Down · List hint moves focus into the list.
+        app.timeline.tapListHint()
+        app.composeRule.waitUntilDoesNotExist(hasText("List"), timeoutMillis = 5_000)
     }
 
     @Test
     fun emptyTimelineHidesListHintAndKeepsFocusOnFilterBarOnDown() {
         runBlocking { database.clearAllTables() }
 
-        composeRule.waitUntilExactlyOneExists(
+        app.composeRule.waitUntilExactlyOneExists(
             hasText("No feeds yet · Add a feed from More"),
             timeoutMillis = 5_000,
         )
-        composeRule.waitUntilExactlyOneExists(hasText("State: Unread", substring = true), timeoutMillis = 5_000)
+        app.timeline.awaitLoaded()
 
-        composeRule.onNodeWithText("List").assertDoesNotExist()
+        app.composeRule.onNodeWithText("List").assertDoesNotExist()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-
-        composeRule.waitUntilExactlyOneExists(hasText("State: All", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("List").assertDoesNotExist()
+        app.timeline.focusList()
+        app.timeline.openAllFilter()
+        app.composeRule.onNodeWithText("List").assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w200dp-h320dp")
     fun theFilterChipsKeepWorkingAtTheBindingWidth() {
-        composeRule.waitUntilExactlyOneExists(hasText(ARTICLE_TITLE), timeoutMillis = 5_000)
+        app.timeline.awaitArticle(ARTICLE_TITLE)
 
         // At the binding width the chips render the bare values, not the State:/Source: forms.
-        composeRule.onNodeWithText("Unread").assertIsDisplayed()
-        composeRule.onNodeWithText("All feeds").assertIsDisplayed()
-        composeRule.onNodeWithText("State: Unread").assertDoesNotExist()
+        app.composeRule.onNodeWithText("Unread").assertIsDisplayed()
+        app.composeRule.onNodeWithText("All feeds").assertIsDisplayed()
+        app.composeRule.onNodeWithText("State: Unread").assertDoesNotExist()
 
         // Down enters the list; Up returns focus to the filter bar's source field; Left
         // crosses to the state field; OK cycles the state filter there.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.timeline.focusList()
+        app.timeline.returnToFilterBar()
+        app.pressKey(Key.DirectionLeft)
+        app.timeline.cycleStateFilter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Unread"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("All").assertIsDisplayed()
+        app.composeRule.waitUntilDoesNotExist(hasText("Unread"), timeoutMillis = 5_000)
+        app.composeRule.onNodeWithText("All").assertIsDisplayed()
 
         // Down hands back to the list.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
+        app.timeline.focusList()
+        app.composeRule.onNodeWithText(ARTICLE_TITLE).assertIsDisplayed()
     }
 
     private suspend fun addUnreadArticle(feedId: String, index: Int) {
