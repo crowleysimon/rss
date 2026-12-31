@@ -35,9 +35,10 @@ import com.crowleysimon.rss.ui.components.ArticleRow
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.rss.ui.components.FilterBar
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.rss.ui.nav.AppController
 import com.crowleysimon.rss.ui.nav.HardwareKey
 import com.crowleysimon.rss.ui.nav.Navigator
@@ -119,7 +120,12 @@ fun TimelineScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = stringResource(R.string.title_timeline),
-            subtitle = countLabel,
+            subtitle = if (refreshState == RefreshUiState.Refreshing) {
+                stringResource(R.string.timeline_refreshing)
+            } else {
+                countLabel
+            },
+            loading = refreshState == RefreshUiState.Refreshing,
         )
         FilterBar(
             stateLabel = stateLabel,
@@ -198,17 +204,13 @@ fun TimelineScreen(
                         feeds.isEmpty() -> stringResource(R.string.timeline_empty_no_feeds)
                         else -> stringResource(R.string.timeline_empty_no_articles)
                     },
+                    icon = FamilyIcons.Globe,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         when (val state = refreshState) {
-            RefreshUiState.Refreshing -> Text(
-                text = stringResource(R.string.timeline_refreshing),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            )
+            RefreshUiState.Refreshing -> Unit
 
             is RefreshUiState.Done -> Text(
                 text = stringResource(
@@ -230,39 +232,26 @@ fun TimelineScreen(
                 } else {
                     LocalRssAccents.current.success
                 },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 2.dp),
             )
 
             RefreshUiState.Idle -> Unit
         }
-        val focusHints = if (focusedField != null && articles.isNotEmpty()) {
-            listOf(
-                Hint(
-                    stringResource(R.string.hintkey_down),
-                    stringResource(R.string.timeline_hint_list),
-                    enterList,
-                ),
-            )
-        } else {
-            emptyList()
-        }
-        HintBar(
-            hints = focusHints + listOf(
-                Hint(
-                    stringResource(R.string.common_call),
-                    stringResource(R.string.timeline_hint_refresh),
-                    { viewModel.refreshNow() },
-                ),
-                Hint(
-                    stringResource(R.string.hintkey_pound),
-                    stringResource(R.string.common_search),
-                    { navigator.push(Screen.Search) },
-                ),
-                Hint(
-                    stringResource(R.string.hintkey_star),
-                    stringResource(R.string.timeline_hint_more),
-                    { navigator.push(Screen.More) },
-                ),
+        SoftkeyBar(
+            left = Softkey(
+                stringResource(R.string.common_call),
+                stringResource(R.string.timeline_hint_refresh),
+                { viewModel.refreshNow() },
+            ),
+            center = Softkey(
+                stringResource(R.string.hintkey_star),
+                stringResource(R.string.timeline_hint_more),
+                { navigator.push(Screen.More) },
+            ),
+            right = Softkey(
+                stringResource(R.string.hintkey_pound),
+                stringResource(R.string.common_search),
+                { navigator.push(Screen.Search) },
             ),
         )
     }

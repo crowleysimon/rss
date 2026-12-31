@@ -120,7 +120,7 @@ class OkLabelFlowTest {
         openArticleActions()
         // star 1, share 2, browser 3, mark unread 4, offline 5, links 6.
         app.reader.pressActionRow(6)
-        app.composeRule.waitUntilDoesNotExist(hasText("Actions"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
         app.composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
         app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
@@ -156,6 +156,6 @@ class OkLabelFlowTest {
         app.timeline.openFirstArticle()
         app.reader.awaitShown()
         app.pressKey(Key.DirectionCenter)
-        app.composeRule.waitUntilDoesNotExist(hasText("Previous"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Read aloud"), timeoutMillis = 5_000)
     }
 }

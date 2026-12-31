@@ -63,22 +63,22 @@ class FeedsSectionsFlowTest {
     @Test
     fun feedsRenderAsFolderSectionsAndDigitOpensAFeed() {
         app.timeline.awaitHeader()
-        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
-        app.composeRule.onNodeWithText("UNFILED").assertIsDisplayed()
+        app.timeline.openMore().openFeeds(sectionHeader = "News")
+        app.composeRule.onNodeWithText("Unfiled").assertIsDisplayed()
 
         // Digit 1 must hit the first *feed*; the section header above it is not selectable,
         // and the auto-jump keeps the highlight off headers.
         app.pressDigit(1)
 
-        app.composeRule.waitUntilDoesNotExist(hasText("NEWS"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("News"), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText("Zebra Feed").assertIsDisplayed()
     }
 
     @Test
     fun focusMemoryKeepsTheSelectedFeedAcrossSections() {
         app.timeline.awaitHeader()
-        app.timeline.openMore().openFeeds(sectionHeader = "NEWS")
-        app.feeds.awaitFeedFocused("NEWS")
+        app.timeline.openMore().openFeeds(sectionHeader = "News")
+        app.feeds.awaitFeedFocused("News")
 
         // Auto-selected entry 0 (Zebra, under NEWS); Down skips UNFILED to Alpha at index 3.
         app.pressKey(Key.DirectionDown)
@@ -88,11 +88,11 @@ class FeedsSectionsFlowTest {
         // Return to Feeds: selection must still be Alpha (sections space), not clamped into
         // the feeds space onto Zebra.
         app.pressKey(Key.DirectionCenter)
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
-        app.feeds.awaitFeedFocused("NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
+        app.feeds.awaitFeedFocused("News")
         app.feeds.openSelectedFeed()
 
-        app.composeRule.waitUntilDoesNotExist(hasText("UNFILED"), timeoutMillis = 5_000)
+        app.composeRule.waitUntilDoesNotExist(hasText("Unfiled"), timeoutMillis = 5_000)
         app.composeRule.onNodeWithText("Alpha Feed").assertIsDisplayed()
         app.composeRule.onNodeWithText("Zebra Feed").assertDoesNotExist()
     }

@@ -205,12 +205,12 @@ class WrapMemoryHintFlowTest {
         app.feeds.openFoldersHint()
         app.feeds.awaitFoldersShown()
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
 
         app.feeds.openSearchHint()
         app.search.awaitShown()
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
 
         app.feeds.openAddFeedHint()
         app.addFeed.awaitShown()
@@ -295,7 +295,7 @@ class WrapMemoryHintFlowTest {
 
     private fun openFeeds() {
         openMore()
-        app.more.openFeeds(sectionHeader = "NEWS", feedTitle = FEED_ZEBRA)
+        app.more.openFeeds(sectionHeader = "News", feedTitle = FEED_ZEBRA)
     }
 
     private fun openFolders() {

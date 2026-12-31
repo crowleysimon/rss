@@ -2,6 +2,7 @@ package com.crowleysimon.rss.ui.components
 
 import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.icons.FamilyIcons
+import com.crowleysimon.family.ui.theme.FamilyTheme
 
 import android.content.Context
 
@@ -40,20 +41,21 @@ fun ArticleRow(
     now: Long,
     onClick: () -> Unit,
 ) {
+    val colors = FamilyTheme.colors
     FocusableRow(focused = focused, onClick = onClick) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.feedTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (focused) colors.textSecondaryFocused else colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = item.article.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -64,7 +66,7 @@ fun ArticleRow(
                     Text(
                         text = snippet,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (focused) colors.textSecondaryFocused else colors.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -81,15 +83,15 @@ fun ArticleRow(
                         now = now,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                 )
                 if (!item.article.read) {
                     val unreadLabel = stringResource(R.string.cd_unread)
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(colors.accent)
                             .testTag("unread-dot")
                             .semantics { contentDescription = unreadLabel },
                     )

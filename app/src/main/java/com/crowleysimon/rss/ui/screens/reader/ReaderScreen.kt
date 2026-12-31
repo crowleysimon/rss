@@ -59,10 +59,12 @@ import com.crowleysimon.rss.reader.SpeechState
 import com.crowleysimon.rss.reader.SpeechUnavailableReason
 import com.crowleysimon.rss.settings.ReaderTextSize
 import com.crowleysimon.family.ui.input.isInitialPress
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.ReadingScaffold
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -119,6 +121,7 @@ fun ReaderScreen(
             ScreenHeader(
                 title = article?.title ?: stringResource(R.string.reader_header_fallback),
                 subtitle = if (extracting) stringResource(R.string.reader_extracting) else null,
+                loading = extracting,
                 modifier = Modifier.weight(1f),
             )
             if (article?.starred == true) {
@@ -148,37 +151,22 @@ fun ReaderScreen(
             onToggle = viewModel::toggleSpeech,
             onStop = viewModel::stopSpeech,
         )
-        Column(
+        ReadingScaffold(
+            scrollState = scrollState,
+            focusRequester = focusRequester,
+            autoFocus = false,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .focusRequester(focusRequester)
-                .focusable()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
                         Key.DirectionUp -> {
                             if (scrollState.value > 0) {
-                                scope.launch {
-                                    scrollState.animateScrollTo((scrollState.value - stepPx).coerceAtLeast(0))
-                                }
-                                true
+                                false
                             } else {
                                 speechFocusRequester.requestFocus()
                                 true
-                            }
-                        }
-
-                        Key.DirectionDown -> {
-                            if (scrollState.value < scrollState.maxValue) {
-                                scope.launch {
-                                    scrollState.animateScrollTo(
-                                        (scrollState.value + stepPx).coerceAtMost(scrollState.maxValue),
-                                    )
-                                }
-                                true
-                            } else {
-                                false
                             }
                         }
 
@@ -199,8 +187,6 @@ fun ReaderScreen(
                         }
 
                         Key.DirectionCenter, Key.Enter -> {
-                            // Both of these are actions, so a held key must not repeat them: holding Call
-                        // would re-toggle the star, holding OK would re-push the dialog.
                             if (!isInitialPress(event.nativeKeyEvent.repeatCount)) {
                                 return@onPreviewKeyEvent true
                             }
@@ -209,7 +195,6 @@ fun ReaderScreen(
                         }
 
                         Key.Call -> {
-                            // A held Call must not re-toggle the star.
                             if (!isInitialPress(event.nativeKeyEvent.repeatCount)) {
                                 return@onPreviewKeyEvent true
                             }
@@ -219,9 +204,7 @@ fun ReaderScreen(
 
                         else -> false
                     }
-                }
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                },
         ) {
             blocks.forEach { block ->
                 when (block) {
@@ -253,7 +236,7 @@ fun ReaderScreen(
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = FamilyTheme.colors.surfaceSubtle,
                                 shape = MaterialTheme.shapes.small,
                             )
                             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -261,7 +244,7 @@ fun ReaderScreen(
                         ArticleHtmlText(
                             html = block.html,
                             style = bodyStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = FamilyTheme.colors.textSecondary,
                         )
                     }
 
@@ -278,36 +261,45 @@ fun ReaderScreen(
                 }
             }
         }
-        val articleHints = listOf(
-            Hint(stringResource(R.string.common_ok), stringResource(R.string.common_actions), onOpenActions),
-            Hint(
-                stringResource(R.string.common_call),
-                stringResource(if (article?.starred == true) R.string.actions_unstar else R.string.actions_star),
-                { viewModel.toggleStar() },
-            ),
-            Hint(
-                stringResource(R.string.hintkey_left),
-                stringResource(R.string.reader_hint_previous),
-                neighbours.first?.let { id -> { onNavigate(id) } },
-            ),
-            Hint(
-                stringResource(R.string.hintkey_right),
-                stringResource(R.string.reader_hint_next),
-                neighbours.second?.let { id -> { onNavigate(id) } },
-            ),
-        )
-        val speechHints = listOf(
-            Hint(
-                stringResource(R.string.hintkey_left) + "/" + stringResource(R.string.hintkey_right),
-                stringResource(R.string.reader_hint_select),
-            ),
-            Hint(
-                stringResource(R.string.hintkey_down),
-                stringResource(R.string.reader_hint_body),
-                { focusRequester.requestFocus() },
-            ),
-        )
-        HintBar(hints = if (speechFocused) speechHints else articleHints)
+        if (speechFocused) {
+            SoftkeyBar(
+                left = Softkey(
+                    stringResource(R.string.hintkey_left) + "/" + stringResource(R.string.hintkey_right),
+                    stringResource(R.string.reader_hint_select),
+                ),
+                right = Softkey(
+                    stringResource(R.string.hintkey_down),
+                    stringResource(R.string.reader_hint_body),
+                    { focusRequester.requestFocus() },
+                ),
+            )
+        } else {
+            SoftkeyBar(
+                left = Softkey(
+                    stringResource(R.string.common_call),
+                    stringResource(if (article?.starred == true) R.string.actions_unstar else R.string.actions_star),
+                    { viewModel.toggleStar() },
+                ),
+                center = Softkey(
+                    stringResource(R.string.common_ok),
+                    stringResource(R.string.common_actions),
+                    onOpenActions,
+                ),
+                right = when {
+                    neighbours.second != null -> Softkey(
+                        stringResource(R.string.hintkey_right),
+                        stringResource(R.string.reader_hint_next),
+                        { neighbours.second?.let(onNavigate) },
+                    )
+                    neighbours.first != null -> Softkey(
+                        stringResource(R.string.hintkey_left),
+                        stringResource(R.string.reader_hint_previous),
+                        { neighbours.first?.let(onNavigate) },
+                    )
+                    else -> null
+                },
+            )
+        }
     }
 
     DisposableEffect(articleId, viewModel) {
@@ -346,7 +338,11 @@ private fun ReaderSpeechControls(
     }
     val unavailable = state is SpeechState.Unavailable
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -420,25 +416,26 @@ private fun SpeechControl(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val colors = FamilyTheme.colors
+    val shape = RoundedCornerShape(6.dp)
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (enabled) colors.textPrimary else colors.textSecondary,
         maxLines = 1,
         modifier = modifier
             .background(
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                color = if (selected) colors.focusFill else colors.surfaceSubtle,
                 shape = shape,
             )
             .border(
-                width = 2.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                width = 1.5.dp,
+                color = if (selected) colors.accent else colors.divider,
                 shape = shape,
             )
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { this.selected = selected }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
     )
 }
 

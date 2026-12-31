@@ -182,7 +182,7 @@ class ChromeContractFlowTest {
         assertHintBarPinned("More")
 
         openReader()
-        assertHintBarPinned("Previous")
+        assertHintBarPinned("Actions")
 
         app.reader.openActions()
         app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
@@ -194,7 +194,7 @@ class ChromeContractFlowTest {
         app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
 
         app.pressDigit(2)
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
         assertHintBarPinned("Search")
 
         app.feeds.awaitFeedFocused("1 $FEED")
@@ -202,7 +202,7 @@ class ChromeContractFlowTest {
         app.feeds.awaitDetailShown()
         app.composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
         app.goBack()
         app.more.awaitShown()
 

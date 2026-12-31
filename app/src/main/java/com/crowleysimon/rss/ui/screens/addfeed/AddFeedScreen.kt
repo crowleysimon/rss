@@ -52,9 +52,10 @@ import coil3.compose.AsyncImagePainter
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import com.crowleysimon.family.ui.input.numberedSemantics
@@ -296,42 +297,37 @@ fun AddFeedScreen(
                     searching && status != null -> Unit
                     searching -> EmptyState(
                         title = stringResource(R.string.addfeed_searching),
+                        icon = FamilyIcons.Search,
                         modifier = Modifier.fillMaxSize(),
                     )
                     else -> EmptyState(
                         title = stringResource(R.string.addfeed_no_results, submitted),
+                        icon = FamilyIcons.Search,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
         }
-        HintBar(
-            hints = buildList {
-                if (fieldFocused) {
-                    // The IME owns OK and Back while the field has focus, so promise
-                    // the key that works from here: Down drops the IME and hands the
-                    // keypad to the results.
-                    add(
-                        Hint(
-                            stringResource(R.string.hintkey_down),
-                            stringResource(
-                                if (draftAlreadySubmitted) {
-                                    R.string.addfeed_hint_results
-                                } else {
-                                    R.string.addfeed_hint_search
-                                },
-                            ),
-                            submitIfChanged,
-                        ),
-                    )
-                }
-                add(
-                    Hint(
-                        key = stringResource(R.string.common_call),
-                        label = stringResource(R.string.common_import_opml),
-                        onClick = launchImport,
+        SoftkeyBar(
+            left = Softkey(
+                key = stringResource(R.string.common_call),
+                label = stringResource(R.string.common_import_opml),
+                onClick = launchImport,
+            ),
+            right = if (fieldFocused) {
+                Softkey(
+                    stringResource(R.string.hintkey_down),
+                    stringResource(
+                        if (draftAlreadySubmitted) {
+                            R.string.addfeed_hint_results
+                        } else {
+                            R.string.addfeed_hint_search
+                        },
                     ),
+                    submitIfChanged,
                 )
+            } else {
+                null
             },
         )
     }

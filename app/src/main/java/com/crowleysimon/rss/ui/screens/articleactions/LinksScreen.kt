@@ -25,8 +25,9 @@ import com.crowleysimon.rss.reader.ArticleLink
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.rss.ui.screens.reader.ReaderViewModel
 
 @Composable
@@ -54,6 +55,7 @@ fun LinksScreen(
         if (links.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.links_empty),
+                icon = FamilyIcons.Globe,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -86,6 +88,6 @@ fun LinksScreen(
                 }
             }
         }
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }

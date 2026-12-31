@@ -38,9 +38,10 @@ import com.crowleysimon.rss.ui.components.ArticleRow
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import com.crowleysimon.rss.ui.nav.AppController
@@ -172,24 +173,20 @@ fun SearchScreen(
             if (searchedQuery.isNotBlank() && query.isNotBlank() && results.isEmpty()) {
                 EmptyState(
                     title = stringResource(R.string.search_no_results),
+                    icon = FamilyIcons.Search,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        HintBar(
-            hints = if (queryFieldFocused) {
-                // The IME owns OK and Back while the field has focus, so only
-                // promise the key that works from here: Down drops the IME and
-                // hands the keypad to the results.
-                listOf(
-                    Hint(
-                        stringResource(R.string.hintkey_down),
-                        stringResource(R.string.search_hint_results),
-                        { resultsFocus.requestFocus() },
-                    ),
+        SoftkeyBar(
+            right = if (queryFieldFocused) {
+                Softkey(
+                    stringResource(R.string.hintkey_down),
+                    stringResource(R.string.search_hint_results),
+                    { resultsFocus.requestFocus() },
                 )
             } else {
-                emptyList()
+                null
             },
         )
     }

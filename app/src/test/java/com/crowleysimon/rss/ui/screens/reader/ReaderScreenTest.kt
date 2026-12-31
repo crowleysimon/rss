@@ -130,8 +130,6 @@ class ReaderScreenTest {
 
         composeRule.onNodeWithText(fixture.str(R.string.common_actions)).assertIsDisplayed()
         composeRule.onNodeWithText(fixture.str(R.string.actions_star)).assertIsDisplayed()
-        composeRule.onNodeWithText(fixture.str(R.string.reader_hint_previous)).assertIsDisplayed()
-        composeRule.onNodeWithText(fixture.str(R.string.reader_hint_next)).assertIsDisplayed()
         composeRule.onNodeWithText("Close").assertDoesNotExist()
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -24,9 +25,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.rss.R
 
 @Composable
@@ -43,7 +47,7 @@ fun FilterBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 11.dp, vertical = 3.dp),
     ) {
         // At the binding 200 dp width 'State: <value>' / 'Source: <value>'
         // cannot sit whole inside a half-width chip, so below ~220 dp the
@@ -123,32 +127,30 @@ private fun FilterField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(999.dp)
+    val colors = FamilyTheme.colors
+    val shape = RoundedCornerShape(5.dp)
     Text(
         text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (focused) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
+        ),
+        color = if (focused) colors.textPrimary else colors.textSecondary,
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
+            .clip(shape)
             .background(
-                color = if (focused) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
+                color = if (focused) colors.focusFill else colors.surfaceSubtle,
                 shape = shape,
             )
             .border(
-                width = 2.dp,
-                color = if (focused) MaterialTheme.colorScheme.primary else Color.Transparent,
+                width = 1.5.dp,
+                color = if (focused) colors.accent else Color.Transparent,
                 shape = shape,
             )
+            .then(if (focused) Modifier.testTag("filter-strip-focused") else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }

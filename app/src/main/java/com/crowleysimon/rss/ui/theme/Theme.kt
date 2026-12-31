@@ -10,13 +10,13 @@ import com.crowleysimon.family.ui.theme.FamilyAccent
 import com.crowleysimon.family.ui.theme.FamilyTheme
 
 val RssAccent = FamilyAccent(
-    lightPrimary = Color(0xFF1E7A56),
+    lightPrimary = Color(0xFF157A50),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFD2F2E3),
-    lightOnPrimaryContainer = Color(0xFF073623),
-    darkPrimary = Color(0xFF6CD9A6),
-    darkOnPrimary = Color(0xFF05291A),
-    darkPrimaryContainer = Color(0xFF12402C),
+    lightPrimaryContainer = Color(0xFFE6F6EE),
+    lightOnPrimaryContainer = Color(0xFF06321F),
+    darkPrimary = Color(0xFF48CE93),
+    darkOnPrimary = Color(0xFF041A10),
+    darkPrimaryContainer = Color(0xFF0E261C),
     darkOnPrimaryContainer = Color(0xFFBDF5DA),
 )
 

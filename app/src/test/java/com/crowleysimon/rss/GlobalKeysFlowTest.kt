@@ -78,7 +78,7 @@ class GlobalKeysFlowTest {
         app.addFeed.awaitShown()
 
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
     }
 
     @Test
@@ -90,7 +90,7 @@ class GlobalKeysFlowTest {
         app.composeRule.onNodeWithText(FOLDER, substring = true).assertIsDisplayed()
 
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
     }
 
     @Test
@@ -101,7 +101,7 @@ class GlobalKeysFlowTest {
         app.search.awaitShown()
 
         app.goBack()
-        app.feeds.awaitFeedsShown(sectionHeader = "NEWS")
+        app.feeds.awaitFeedsShown(sectionHeader = "News")
     }
 
     @Test
@@ -221,7 +221,7 @@ class GlobalKeysFlowTest {
         app.timeline.awaitHeader()
         app.timeline.openMore()
         app.more.awaitRowFocused("1 Add feed")
-        app.more.openFeeds(sectionHeader = "NEWS", feedTitle = "1 $FEED")
+        app.more.openFeeds(sectionHeader = "News", feedTitle = "1 $FEED")
     }
 
     private fun openFolders() {

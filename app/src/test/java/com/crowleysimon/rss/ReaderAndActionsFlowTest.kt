@@ -86,16 +86,16 @@ class ReaderAndActionsFlowTest {
         openSecondRow("Reader article two")
 
         app.reader.awaitEnabledHint("Next")
-        app.composeRule.onNodeWithText("Next").assertIsEnabled()
-        app.composeRule.onNodeWithText("Previous").assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Next").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Previous").assertDoesNotExist()
 
         app.reader.nextArticle()
         app.reader.awaitArticle("Reader article one")
         app.composeRule.onNodeWithText("Reader article one").assertIsDisplayed()
 
         app.reader.awaitEnabledHint("Previous")
-        app.composeRule.onNodeWithText("Previous").assertIsEnabled()
-        app.composeRule.onNodeWithText("Next").assertIsNotEnabled()
+        app.composeRule.onNodeWithText("Previous").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Next").assertDoesNotExist()
 
         app.reader.previousArticle()
         app.reader.awaitArticle("Reader article two")

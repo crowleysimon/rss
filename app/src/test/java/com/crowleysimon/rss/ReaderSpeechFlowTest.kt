@@ -175,8 +175,7 @@ class ReaderSpeechFlowTest {
         app.composeRule.onNodeWithText("Select").assertDoesNotExist()
         app.composeRule.onNodeWithText("Body").assertDoesNotExist()
         app.composeRule.onNodeWithText("Close").assertDoesNotExist()
-        app.composeRule.onNodeWithText("Previous").assertIsDisplayed()
-        app.composeRule.onNodeWithText("Next").assertIsDisplayed()
+        app.composeRule.onNodeWithText("Star").assertIsDisplayed()
     }
 
     @Test
